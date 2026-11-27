@@ -1,0 +1,10 @@
+{
+  "name": "cosmos-voyager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "COSMOS VOYAGER — Interactive 3D Universe Navigator with real astrodynamics, stellar astrophysics, and warp drive",
+  "scripts": {
+    "dev": "npx serve .",
+    "build": "echo 'Static build ready'"
+  }
+}
