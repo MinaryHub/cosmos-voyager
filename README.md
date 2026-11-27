@@ -22,6 +22,11 @@
 - **WASD + Q/E (Shift 가속) 또는 우드래그**: 자유 3D 비행
 - **천체 클릭 / 더블클릭 (`Enter`)**: 실시간 거리·운동 속도 확인 / 즉시 워프 이동
 
-## 실행
+## Vercel 배포
 
-별도 빌드나 서버 없이 [index.html](index.html) 파일을 웹 브라우저에서 열면 바로 실행됩니다.
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fknoxxr%2Fcosmos-voyager&project-name=cosmos-voyager&repository-name=cosmos-voyager)
+
+또는 로컬에서 바로 실행/배포할 수 있습니다:
+- 로컬 실행: [index.html](index.html)을 브라우저에서 바로 열기
+- Vercel CLI 배포: `npx vercel --prod`
+
