@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터</title>
   <meta name="description" content="태양계와 근접 항성부터 우리 은하, 안드로메다, 라니아케아 초은하단, JWST 최원거리 은하까지 알려진 모든 은하와 별을 3D로 항해하고 워프 이동할 수 있는 우주 시뮬레이터" />
   <meta property="og:title" content="COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터" />
@@ -22,12 +22,13 @@
       --primary-foreground: #070b14;
       --secondary: rgba(125, 175, 235, 0.12);
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
+      height: 100dvh;
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', Roboto, sans-serif;
       background-color: var(--background);
@@ -46,11 +47,11 @@
       cursor: grabbing;
     }
     .panel-glass {
-      background: color-mix(in srgb, var(--background) 56%, transparent);
+      background: color-mix(in srgb, var(--background) 60%, transparent);
       backdrop-filter: blur(20px) saturate(135%);
       -webkit-backdrop-filter: blur(20px) saturate(135%);
       border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
-      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent), 0 12px 36px rgba(0, 0, 0, 0.42);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent), 0 12px 36px rgba(0, 0, 0, 0.45);
     }
     .visor-brackets {
       background-image:
@@ -71,10 +72,28 @@
       font-size: 11px;
       font-weight: 500;
       letter-spacing: 0.02em;
+      white-space: nowrap;
       transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
     }
     .hud-btn:hover {
       background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    }
+    .safe-top {
+      padding-top: max(0.5rem, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .cosmos-scroll {
+      -webkit-overflow-scrolling: touch;
     }
     .cosmos-scroll::-webkit-scrollbar {
       width: 4px;
@@ -90,16 +109,16 @@
     input[type="range"].scale-slider {
       -webkit-appearance: none;
       appearance: none;
-      height: 2px;
+      height: 3px;
       border-radius: 9999px;
-      background: color-mix(in srgb, var(--foreground) 20%, transparent);
+      background: color-mix(in srgb, var(--foreground) 22%, transparent);
       outline: none;
     }
     input[type="range"].scale-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 12px;
-      height: 12px;
+      width: 14px;
+      height: 14px;
       border-radius: 50%;
       background: var(--primary);
       box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 70%, transparent);
@@ -108,7 +127,20 @@
       transition: transform 0.12s ease;
     }
     input[type="range"].scale-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.25);
+      transform: scale(1.22);
+    }
+    @media (pointer: coarse) {
+      input[type="range"].scale-slider {
+        height: 4px;
+      }
+      input[type="range"].scale-slider::-webkit-slider-thumb {
+        width: 20px;
+        height: 20px;
+      }
+      .hud-btn {
+        padding: 7px 9px;
+        font-size: 12px;
+      }
     }
     .tabular { font-variant-numeric: tabular-nums; }
     @keyframes subtlePulse {
@@ -119,77 +151,80 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
-  <main id="app-root" class="relative w-full h-screen overflow-hidden">
+  <main id="app-root" class="relative w-full h-screen h-[100dvh] overflow-hidden">
     <!-- Full-bleed 3D Space Canvas -->
     <canvas id="cosmos-canvas" aria-label="3D 우주 항법 시뮬레이션 캔버스"></canvas>
 
     <!-- Top Floating Optical Visor Telemetry Strip -->
-    <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
-      <!-- Left: Unified Catalog & Location Capsule -->
-      <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg flex items-center divide-x divide-[var(--border)] min-w-0">
-        <button id="btn-toggle-sidebar" title="은하·별 카탈로그 열기/닫기"
-          class="px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--foreground)]/5 active:scale-95 transition flex items-center gap-1.5 shrink-0">
-          <svg class="w-3.5 h-3.5 shrink-0 opacity-90" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h12" />
-          </svg>
-          <span class="tracking-wide font-semibold">은하·별</span>
-        </button>
+    <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2 sm:px-3.5 safe-top pb-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+      <!-- Mobile Row 1 (Desktop Left + Right split via sm:contents) -->
+      <div class="flex items-center justify-between gap-1.5 w-full sm:contents">
+        <!-- Left: Unified Catalog & Location Capsule -->
+        <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg flex items-center divide-x divide-[var(--border)] min-w-0 flex-1 sm:flex-initial sm:order-1">
+          <button id="btn-toggle-sidebar" title="은하·별 카탈로그 열기/닫기"
+            class="px-2.5 py-2 sm:py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--foreground)]/5 active:scale-95 transition flex items-center gap-1.5 shrink-0">
+            <svg class="w-3.5 h-3.5 shrink-0 opacity-90" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h12" />
+            </svg>
+            <span class="tracking-wide font-semibold">은하·별</span>
+          </button>
 
-        <div class="px-3 py-1 flex items-center gap-2 min-w-0">
-          <div class="flex flex-col min-w-0">
-            <h1 class="text-[10px] font-semibold tracking-[0.2em] uppercase text-[var(--muted-foreground)] leading-tight truncate">
-              COSMOS VOYAGER
-            </h1>
-            <div class="flex items-center gap-1.5 text-xs leading-tight truncate">
-              <span id="hud-location" class="truncate text-[var(--foreground)] font-medium">태양 (Sun / Sol)</span>
-              <span class="text-[var(--muted-foreground)]">·</span>
-              <span id="hud-scale-name" class="tabular truncate text-[var(--primary)]">항성계 / 행성 궤도</span>
+          <div class="px-2.5 sm:px-3 py-1 flex items-center gap-1.5 min-w-0">
+            <div class="flex flex-col min-w-0">
+              <h1 class="hidden sm:block text-[10px] font-semibold tracking-[0.2em] uppercase text-[var(--muted-foreground)] leading-tight truncate">
+                COSMOS VOYAGER
+              </h1>
+              <div class="flex items-center gap-1 text-[11px] sm:text-xs leading-tight min-w-0">
+                <span id="hud-location" class="truncate text-[var(--foreground)] font-medium">태양 (Sun / Sol)</span>
+                <span class="hidden sm:inline text-[var(--muted-foreground)]">·</span>
+                <span id="hud-scale-name" class="hidden sm:inline tabular truncate text-[var(--primary)]">항성계 / 행성 궤도</span>
+              </div>
             </div>
           </div>
         </div>
+
+        <!-- Right: Single Unified Optical Instrument Capsule -->
+        <div class="pointer-events-auto panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden shrink-0 sm:order-3">
+          <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hidden sm:inline-flex hud-btn">탐사선</button>
+          <button id="btn-toggle-audio" title="우주 앰비언트 사운드 및 워프 음향" class="hud-btn">음향</button>
+          <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden md:inline-flex hud-btn">라벨</button>
+          <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden md:inline-flex hud-btn">궤적</button>
+          <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
+          <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
+          <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hud-btn text-[var(--foreground)]">몰입</button>
+          <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--primary)] font-semibold">태양</button>
+        </div>
       </div>
 
-      <!-- Center: Slim Translucent Universal Search -->
-      <div class="pointer-events-auto relative flex-1 max-w-sm min-w-[190px] order-3 sm:order-2 w-full sm:w-auto">
+      <!-- Center (Mobile Row 2): Slim Translucent Universal Search + Quick-Pick -->
+      <div class="pointer-events-auto relative w-full sm:flex-1 sm:max-w-sm sm:min-w-[190px] sm:order-2">
         <div class="panel-glass border rounded-lg flex items-center px-2.5 py-1.5 gap-2 focus-within:border-[var(--primary)]/70 transition">
           <svg class="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
           </svg>
           <input id="search-input" type="text" autocomplete="off"
-            placeholder="별·은하 빠른 선택 또는 검색 (M31, 시리우스, NGC...)"
+            placeholder="별·은하 빠른 선택 · 검색 (M31, 시리우스...)"
             class="w-full bg-transparent text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/80 outline-none" />
-          <button id="btn-clear-search" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1" aria-label="검색 지우기">✕</button>
+          <button id="btn-clear-search" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-0.5" aria-label="검색 지우기">✕</button>
         </div>
         <!-- Instant Search & Quick-Pick Dropdown -->
         <div id="search-dropdown"
-          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-2xl max-h-80 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
+          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-2xl max-h-[54dvh] sm:max-h-80 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
         </div>
-      </div>
-
-      <!-- Right: Single Unified Optical Instrument Capsule -->
-      <div class="pointer-events-auto panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden order-2 sm:order-3">
-        <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hud-btn">탐사선</button>
-        <button id="btn-toggle-audio" title="우주 앰비언트 사운드 및 워프 음향" class="hud-btn">사운드</button>
-        <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden sm:inline-flex hud-btn">라벨</button>
-        <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden sm:inline-flex hud-btn">궤적</button>
-        <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
-        <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
-        <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hud-btn text-[var(--foreground)]">몰입</button>
-        <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--primary)] font-semibold">태양</button>
       </div>
     </header>
 
     <!-- Floating Exit Cinema Mode Pill -->
     <button id="btn-exit-cinema"
-      class="hidden fixed top-3 right-3 z-40 panel-glass border rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-lg hover:opacity-90 transition">
-      UI 표시 (H)
+      class="hidden fixed top-3 right-3 z-40 panel-glass border rounded-lg px-3.5 py-2 text-xs font-medium text-[var(--foreground)] shadow-lg hover:opacity-90 transition">
+      UI 표시
     </button>
 
     <!-- Left Collapsible Catalog & Tour Sidebar -->
     <aside id="sidebar-panel"
-      class="fixed top-[98px] sm:top-[58px] bottom-[108px] left-2.5 sm:left-3.5 z-20 w-[calc(100vw-20px)] sm:w-72 panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
-      <!-- Mode Tabs: Catalog / Tours / History -->
-      <div class="flex border-b border-[var(--border)] text-xs font-medium shrink-0">
+      class="fixed top-[88px] sm:top-[58px] bottom-[92px] sm:bottom-[116px] left-2 sm:left-3.5 z-20 w-[calc(100vw-16px)] sm:w-72 panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
+      <!-- Mode Tabs: Catalog / Tours / History + Mobile Close Button -->
+      <div class="flex items-center border-b border-[var(--border)] text-xs font-medium shrink-0">
         <button data-side-tab="catalog" class="side-tab-btn flex-1 py-2.5 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)]">
           천체 카탈로그
         </button>
@@ -199,18 +234,22 @@
         <button data-side-tab="history" class="side-tab-btn flex-1 py-2.5 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
           항해 기록
         </button>
+        <button id="btn-close-sidebar" aria-label="카탈로그 닫기"
+          class="sm:hidden px-3 py-2.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] border-l border-[var(--border)]/60">
+          ✕
+        </button>
       </div>
 
       <!-- Tab 1: Catalog -->
       <div id="tab-catalog" class="flex-1 flex flex-col min-h-0">
         <!-- Category Pills -->
-        <div class="p-2 border-b border-[var(--border)] flex gap-1 overflow-x-auto cosmos-scroll shrink-0">
-          <button data-cat="all" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]">전체</button>
-          <button data-cat="star" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성</button>
-          <button data-cat="galaxy" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
-          <button data-cat="bh" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">블랙홀·퀘이사</button>
-          <button data-cat="nebula" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성운·성단</button>
-          <button data-cat="deep" class="cat-btn px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단·심우주</button>
+        <div class="p-2 border-b border-[var(--border)] flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          <button data-cat="all" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]">전체</button>
+          <button data-cat="star" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성</button>
+          <button data-cat="galaxy" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
+          <button data-cat="bh" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">블랙홀·퀘이사</button>
+          <button data-cat="nebula" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성운·성단</button>
+          <button data-cat="deep" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단·심우주</button>
         </div>
 
         <!-- Sort & Count Strip -->
@@ -270,11 +309,15 @@
       </div>
     </aside>
 
-    <!-- Right Target Telemetry Visor -->
+    <!-- Right Target Telemetry Visor (Mobile Bottom Sheet / Desktop Right Visor) -->
     <section id="inspector-card"
-      class="fixed bottom-[108px] right-2.5 sm:right-3.5 z-20 w-[calc(100vw-20px)] sm:w-[324px] max-h-[calc(100vh-176px)] panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-all duration-200">
+      class="fixed bottom-[94px] sm:bottom-[116px] right-2 sm:right-3.5 z-20 w-[calc(100vw-16px)] sm:w-[324px] max-h-[54dvh] sm:max-h-[calc(100dvh-180px)] panel-glass visor-brackets border rounded-xl sm:rounded-lg shadow-2xl flex flex-col overflow-hidden transition-all duration-200">
+      <!-- Subtle Mobile Sheet Grabber -->
+      <div class="sm:hidden flex justify-center pt-1.5 pb-0.5 shrink-0">
+        <span class="w-8 h-1 rounded-full bg-[var(--foreground)]/20"></span>
+      </div>
       <!-- Fixed Card Header -->
-      <div class="px-3.5 pt-3 pb-2.5 border-b border-[var(--border)]/60 flex items-start justify-between gap-2 shrink-0">
+      <div class="px-3.5 pt-2 sm:pt-3 pb-2 border-b border-[var(--border)]/60 flex items-start justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span id="insp-dot" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
@@ -291,11 +334,11 @@
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="btn-toggle-star-detail" title="항성 상세 정보 접기/펼치기"
-            class="hidden text-[11px] px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+            class="hidden text-[11px] px-2.5 py-1 sm:px-2 sm:py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
             접기
           </button>
           <button id="btn-close-inspector" title="정보 패널 접기"
-            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-0.5 rounded transition">
+            class="text-sm sm:text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 sm:px-1.5 sm:py-0.5 rounded transition">
             ✕
           </button>
         </div>
@@ -419,18 +462,18 @@
       </div>
 
       <!-- Fixed Action Footer -->
-      <div class="px-3.5 py-2 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5 shrink-0">
+      <div class="px-3.5 py-2.5 sm:py-2 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5 shrink-0">
         <button id="btn-warp-target"
-          class="flex-1 py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+          class="flex-1 py-2 sm:py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
           <span>워프 이동</span>
-          <span class="font-mono opacity-80">↵</span>
+          <span class="hidden sm:inline font-mono opacity-80">↵</span>
         </button>
         <button id="btn-explore-interior"
-          class="hidden py-1.5 px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
+          class="hidden py-2 sm:py-1.5 px-3 sm:px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
           은하 내부 탐험
         </button>
         <button id="btn-inspect-system"
-          class="hidden py-1.5 px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
+          class="hidden py-2 sm:py-1.5 px-3 sm:px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
           행성계 보기
         </button>
       </div>
@@ -438,14 +481,14 @@
 
     <!-- Minimized Inspector Pill (when closed) -->
     <button id="btn-open-inspector"
-      class="hidden fixed bottom-[108px] right-3 z-20 panel-glass visor-brackets border rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-xl hover:opacity-90 flex items-center gap-2">
+      class="hidden fixed bottom-[94px] sm:bottom-[116px] right-2 sm:right-3.5 z-20 panel-glass visor-brackets border rounded-full sm:rounded-lg px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-medium text-[var(--foreground)] shadow-xl hover:opacity-90 active:scale-95 transition flex items-center gap-2">
       <span id="btn-open-dot" class="w-2 h-2 rounded-full bg-[#ffe8b6]"></span>
       <span id="btn-open-label">태양 · 상세정보</span>
     </button>
 
     <!-- Warp Transit Telemetry Overlay -->
     <div id="warp-hud"
-      class="hidden pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 panel-glass visor-brackets border rounded-lg px-5 py-2.5 shadow-2xl min-w-[260px] max-w-[90vw] text-center">
+      class="hidden pointer-events-none fixed top-[92px] sm:top-16 left-1/2 -translate-x-1/2 z-30 panel-glass visor-brackets border rounded-lg px-4 sm:px-5 py-2 sm:py-2.5 shadow-2xl min-w-[240px] max-w-[92vw] text-center">
       <div class="text-[10px] uppercase tracking-[0.26em] text-[var(--primary)] font-semibold warp-pulse">
         ALCUBIERRE WARP DRIVE
       </div>
@@ -460,61 +503,68 @@
       </div>
     </div>
 
-    <!-- Bottom Cosmic Time Engine + Logarithmic Scale Visor Console -->
-    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-end justify-center">
-      <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg px-3 py-1.5 w-full max-w-4xl shadow-2xl space-y-1.5">
-        <!-- Row 1: Cosmic Time Engine (Real Celestial Motion Controls) -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/50 text-xs">
+    <!-- Bottom Cosmic Time Engine + Logarithmic Scale Visor Console (Ultra-Slim on Mobile!) -->
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 px-2 pt-1 sm:px-3.5 sm:pt-2 safe-bottom flex items-end justify-center">
+      <div class="pointer-events-auto panel-glass visor-brackets border rounded-xl sm:rounded-lg px-2.5 sm:px-3 py-1.5 w-full max-w-4xl shadow-2xl space-y-1.5">
+        <!-- Row 1: Cosmic Time Engine (Compact on Mobile with Expandable Speed Drawer) -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 pb-1.5 border-b border-[var(--border)]/50 text-xs">
+          <!-- Playback & Mobile Time-Drawer Trigger -->
           <div class="flex items-center gap-1 shrink-0">
             <button id="btn-time-rev" title="과거 방향으로 역행"
-              class="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition font-mono text-[11px]">
+              class="hidden sm:inline-flex px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition font-mono text-[11px]">
               ⏪
             </button>
             <button id="btn-time-play" title="시간 재생 / 일시정지 (Space)"
-              class="px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 transition text-[11px]">
+              class="px-2.5 py-1 sm:py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 active:scale-95 transition text-[11px]">
               일시정지
             </button>
             <button id="btn-time-reset" title="현재 시점(2026년)으로 초기화"
-              class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition text-[11px]">
+              class="px-2 py-1 sm:py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition text-[11px]">
               현재
+            </button>
+            <button id="btn-mobile-time-drawer" title="시간 배속 · 역행 조절 열기"
+              class="sm:hidden px-2 py-1 rounded border border-[var(--border)] text-[var(--primary)] font-medium text-[11px] transition">
+              배속 ▾
             </button>
           </div>
 
-          <div class="flex items-center gap-1 overflow-x-auto cosmos-scroll whitespace-nowrap">
-            <button data-rate="0.083333" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1개월/s</button>
-            <button data-rate="1" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1년/s</button>
-            <button data-rate="10000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1만년/s</button>
-            <button data-rate="1000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">100만년/s</button>
-            <button data-rate="100000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1억년/s</button>
-            <button data-rate="1000000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">10억년/s</button>
+          <!-- Epoch & Event Readout (stays inline on mobile Row 1) -->
+          <div class="flex items-center gap-1.5 font-mono tabular shrink-0 text-[11px] sm:order-3">
+            <span id="hud-epoch" class="text-[var(--foreground)] font-medium">AD 2026</span>
+            <span id="hud-cosmic-event" class="hidden px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--primary)] text-[10px] sm:text-[11px] font-sans font-medium truncate max-w-[110px] sm:max-w-none"></span>
+          </div>
+
+          <!-- Time Rate Selector Strip (Hidden by default on mobile; toggled by '배속 ▾'; always visible on desktop!) -->
+          <div id="mobile-time-rates" class="hidden sm:flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap w-full sm:w-auto pt-1 sm:pt-0 sm:order-2">
+            <button data-rate="0.083333" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1개월/s</button>
+            <button data-rate="1" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1년/s</button>
+            <button data-rate="10000" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1만년/s</button>
+            <button data-rate="1000000" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">100만년/s</button>
+            <button data-rate="100000000" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1억년/s</button>
+            <button data-rate="1000000000" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">10억년/s</button>
             <button id="btn-time-auto" title="현재 줌 스케일에 맞춰 최적의 실제 운동 속도로 자동 조정"
-              class="px-2 py-0.5 rounded border border-[var(--border)] text-[11px] font-medium text-[var(--primary)] hover:opacity-85 transition">
+              class="px-2 py-1 sm:py-0.5 rounded border border-[var(--border)] text-[11px] font-medium text-[var(--primary)] hover:opacity-85 transition">
               자동배속
             </button>
           </div>
-
-          <div class="flex items-center gap-2 font-mono tabular shrink-0 text-[11px]">
-            <span id="hud-epoch" class="text-[var(--foreground)] font-medium">AD 2026</span>
-            <span id="hud-cosmic-event" class="hidden px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--primary)] text-[11px] font-sans font-medium"></span>
-          </div>
         </div>
 
-        <!-- Row 2: Scale Presets & FOV -->
+        <!-- Row 2: Scale Presets (Silky Swipe Strip on Mobile) & FOV -->
         <div class="flex items-center justify-between gap-2 text-[11px]">
-          <div class="flex items-center gap-1 overflow-x-auto cosmos-scroll whitespace-nowrap">
-            <button data-scale="-5.25" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성 근접</button>
-            <button data-scale="-4.35" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성계</button>
-            <button data-scale="1.4" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성간</button>
-            <button data-scale="4.7" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
-            <button data-scale="6.6" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">국부군</button>
-            <button data-scale="8.5" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단</button>
-            <button data-scale="10.7" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">관측 우주</button>
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap min-w-0">
+            <button data-scale="-5.25" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성 근접</button>
+            <button data-scale="-4.35" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성계</button>
+            <button data-scale="1.4" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성간</button>
+            <button data-scale="4.7" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
+            <button data-scale="6.6" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">국부군</button>
+            <button data-scale="8.5" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단</button>
+            <button data-scale="10.7" class="scale-preset-btn px-2 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">관측 우주</button>
           </div>
-          <div class="font-mono tabular text-[var(--foreground)] shrink-0" id="hud-fov-scale">시야 2.8 AU</div>
+          <div class="font-mono tabular text-[10px] sm:text-[11px] text-[var(--foreground)] shrink-0" id="hud-fov-scale">시야 2.8 AU</div>
         </div>
 
-        <!-- Row 3: Logarithmic Scale Slider -->
-        <div class="flex items-center gap-3">
+        <!-- Row 3: Logarithmic Scale Slider (Comfortable Touch Target) -->
+        <div class="flex items-center gap-2.5 py-0.5">
           <span class="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0">R☉</span>
           <input id="scale-slider" type="range" min="-5.6" max="10.85" step="0.01" value="-4.35"
             aria-label="우주 로그 스케일 조절"
@@ -2912,7 +2962,7 @@
     function warpToObject(obj, customLogScale = null) {
       if (!obj) return;
       state.selectedObj = obj;
-      updateInspector(obj);
+      updateInspector(obj, window.innerWidth < 640);
 
       // If destination is outside current interior galaxy, clear interior mode
       if (state.interiorGalaxy && obj.parentGalaxy !== state.interiorGalaxy.id && obj.id !== state.interiorGalaxy.id) {
@@ -5640,15 +5690,39 @@
       }
     });
 
-    // Sidebar Toggle & Tabs
+    // Sidebar Toggle & Tabs (Mutually exclusive with inspector bottom-sheet on mobile!)
     function toggleSidebar(force) {
       state.sidebarOpen = force !== undefined ? force : !state.sidebarOpen;
       const el = document.getElementById('sidebar-panel');
       el.style.transform = state.sidebarOpen ? 'translateX(0)' : 'translateX(calc(-100% - 24px))';
+      if (state.sidebarOpen && window.innerWidth < 640 && state.inspectorOpen) {
+        state.inspectorOpen = false;
+        document.getElementById('inspector-card').classList.add('hidden');
+        document.getElementById('btn-open-inspector').classList.remove('hidden');
+      }
     }
     toggleSidebar(state.sidebarOpen);
 
     document.getElementById('btn-toggle-sidebar').addEventListener('click', () => toggleSidebar());
+    document.getElementById('btn-close-sidebar').addEventListener('click', () => toggleSidebar(false));
+
+    // Mobile Collapsible Cosmic Time Speed Drawer ('배속 ▾')
+    let mobileTimeDrawerOpen = false;
+    const mobileTimeDrawerBtn = document.getElementById('btn-mobile-time-drawer');
+    const mobileTimeRatesEl = document.getElementById('mobile-time-rates');
+    const timeRevBtn = document.getElementById('btn-time-rev');
+    if (mobileTimeDrawerBtn && mobileTimeRatesEl) {
+      mobileTimeDrawerBtn.addEventListener('click', () => {
+        mobileTimeDrawerOpen = !mobileTimeDrawerOpen;
+        mobileTimeRatesEl.classList.toggle('hidden', !mobileTimeDrawerOpen);
+        mobileTimeRatesEl.classList.toggle('flex', mobileTimeDrawerOpen);
+        if (timeRevBtn) {
+          timeRevBtn.classList.toggle('hidden', !mobileTimeDrawerOpen);
+          timeRevBtn.classList.toggle('inline-flex', mobileTimeDrawerOpen);
+        }
+        mobileTimeDrawerBtn.textContent = mobileTimeDrawerOpen ? '배속 ▴' : '배속 ▾';
+      });
+    }
 
     document.querySelectorAll('.side-tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -5687,7 +5761,15 @@
 
     // Inspector Buttons
     document.getElementById('btn-warp-target').addEventListener('click', () => {
-      if (state.selectedObj) warpToObject(state.selectedObj);
+      if (state.selectedObj) {
+        warpToObject(state.selectedObj);
+        // On narrow phones, collapse inspector sheet during warp so user enjoys full-bleed Alcubierre warp!
+        if (window.innerWidth < 640) {
+          state.inspectorOpen = false;
+          document.getElementById('inspector-card').classList.add('hidden');
+          document.getElementById('btn-open-inspector').classList.remove('hidden');
+        }
+      }
     });
     document.getElementById('btn-explore-interior').addEventListener('click', () => {
       if (state.selectedObj && state.selectedObj.cat === 'galaxy') {
@@ -5698,6 +5780,11 @@
     document.getElementById('btn-inspect-system').addEventListener('click', () => {
       if (state.selectedObj && (state.selectedObj.cat === 'star' || state.selectedObj.id === 'cygx1')) {
         warpToObject(state.selectedObj, getOptimalLogScale(state.selectedObj));
+        if (window.innerWidth < 640) {
+          state.inspectorOpen = false;
+          document.getElementById('inspector-card').classList.add('hidden');
+          document.getElementById('btn-open-inspector').classList.remove('hidden');
+        }
       }
     });
     document.getElementById('btn-toggle-star-detail').addEventListener('click', () => {
@@ -5710,6 +5797,7 @@
       document.getElementById('btn-open-inspector').classList.remove('hidden');
     });
     document.getElementById('btn-open-inspector').addEventListener('click', () => {
+      if (window.innerWidth < 640 && state.sidebarOpen) toggleSidebar(false);
       state.inspectorOpen = true;
       document.getElementById('inspector-card').classList.remove('hidden');
       document.getElementById('btn-open-inspector').classList.add('hidden');
@@ -6001,16 +6089,19 @@
       state.keys.delete(k);
     });
 
-    // Canvas resize & live themechange listener
+    // Canvas resize & live themechange listener (handles mobile browser dynamic address bar cleanly)
     function resize() {
-      state.width = window.innerWidth;
-      state.height = window.innerHeight;
+      const w = canvas.clientWidth || window.innerWidth;
+      const h = canvas.clientHeight || window.innerHeight;
+      state.width = w;
+      state.height = h;
       state.dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(state.width * state.dpr);
-      canvas.height = Math.floor(state.height * state.dpr);
+      canvas.width = Math.floor(w * state.dpr);
+      canvas.height = Math.floor(h * state.dpr);
       ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
     }
     window.addEventListener('resize', resize);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
     window.addEventListener('themechange', () => {
       syncToggleStyles();
       if (state.selectedObj && state.selectedObj.cat === 'star') {
