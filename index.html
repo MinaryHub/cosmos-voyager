@@ -6,21 +6,21 @@
   <title>COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터</title>
   <meta name="description" content="태양계와 근접 항성부터 우리 은하, 안드로메다, 라니아케아 초은하단, JWST 최원거리 은하까지 알려진 모든 은하와 별을 3D로 항해하고 워프 이동할 수 있는 우주 시뮬레이터" />
   <meta property="og:title" content="COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터" />
-  <meta property="og:description" content="실제 천체 역학, 절차적 행성·항성 셰이더, H-R 도표, 3D 은하수 파노라마로 관측 가능한 우주 끝까지 탐험하세요." />
+  <meta property="og:description" content="사실적인 이중 플라즈마 항성 셰이더, 광학 HDR 별빛, 실제 천체 역학, H-R 도표로 관측 가능한 우주 끝까지 탐험하세요." />
   <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#020409" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050811'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23e8b86d'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2388c8ff' stroke-width='2.5' transform='rotate(-22 32 32)'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#010308" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23010308'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23e9be78'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2388c8ff' stroke-width='2.5' transform='rotate(-22 32 32)'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root {
-      --background: #020409;
-      --card: #0c1322;
-      --foreground: #edf3fb;
-      --muted-foreground: #92a6c0;
-      --border: rgba(148, 178, 214, 0.22);
-      --primary: #e8b86d;
-      --primary-foreground: #090e18;
-      --secondary: rgba(130, 175, 225, 0.16);
+      --background: #010308;
+      --card: #060b16;
+      --foreground: #eaf2ff;
+      --muted-foreground: #7f97b8;
+      --border: rgba(160, 198, 240, 0.15);
+      --primary: #e9be78;
+      --primary-foreground: #070b14;
+      --secondary: rgba(125, 175, 235, 0.12);
     }
     * { box-sizing: border-box; }
     html, body {
@@ -46,43 +46,69 @@
       cursor: grabbing;
     }
     .panel-glass {
-      background: color-mix(in srgb, var(--card) 86%, transparent);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-color: var(--border);
+      background: color-mix(in srgb, var(--background) 56%, transparent);
+      backdrop-filter: blur(20px) saturate(135%);
+      -webkit-backdrop-filter: blur(20px) saturate(135%);
+      border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--foreground) 8%, transparent), 0 12px 36px rgba(0, 0, 0, 0.42);
+    }
+    .visor-brackets {
+      background-image:
+        linear-gradient(to right, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to left, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to right, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to top, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to left, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px),
+        linear-gradient(to top, color-mix(in srgb, var(--primary) 55%, transparent) 8px, transparent 8px);
+      background-repeat: no-repeat;
+      background-size: 9px 1px, 1px 9px;
+      background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+    }
+    .hud-btn {
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      transition: color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+    }
+    .hud-btn:hover {
+      background: color-mix(in srgb, var(--foreground) 7%, transparent);
     }
     .cosmos-scroll::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
+      width: 4px;
+      height: 4px;
     }
     .cosmos-scroll::-webkit-scrollbar-track {
       background: transparent;
     }
     .cosmos-scroll::-webkit-scrollbar-thumb {
-      background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+      background: color-mix(in srgb, var(--foreground) 22%, transparent);
       border-radius: 9999px;
     }
     input[type="range"].scale-slider {
       -webkit-appearance: none;
       appearance: none;
-      height: 4px;
+      height: 2px;
       border-radius: 9999px;
-      background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+      background: color-mix(in srgb, var(--foreground) 20%, transparent);
       outline: none;
     }
     input[type="range"].scale-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 14px;
-      height: 14px;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
       background: var(--primary);
-      border: 2px solid var(--card);
+      box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 70%, transparent);
+      border: 1.5px solid var(--background);
       cursor: pointer;
       transition: transform 0.12s ease;
     }
     input[type="range"].scale-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.2);
+      transform: scale(1.25);
     }
     .tabular { font-variant-numeric: tabular-nums; }
     @keyframes subtlePulse {
@@ -97,83 +123,59 @@
     <!-- Full-bleed 3D Space Canvas -->
     <canvas id="cosmos-canvas" aria-label="3D 우주 항법 시뮬레이션 캔버스"></canvas>
 
-    <!-- Top Floating Telemetry & Search Header -->
-    <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
-      <!-- Left: Brand + Sidebar Toggle + Breadcrumb -->
-      <div class="pointer-events-auto flex items-center gap-2 min-w-0">
+    <!-- Top Floating Optical Visor Telemetry Strip -->
+    <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Left: Unified Catalog & Location Capsule -->
+      <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg flex items-center divide-x divide-[var(--border)] min-w-0">
         <button id="btn-toggle-sidebar" title="카탈로그 열기/닫기"
-          class="panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--foreground)] hover:opacity-90 active:scale-95 transition flex items-center gap-1.5">
-          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          class="px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 active:scale-95 transition flex items-center gap-1.5 shrink-0">
+          <svg class="w-3.5 h-3.5 shrink-0 opacity-85" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h12" />
           </svg>
-          <span class="hidden sm:inline">카탈로그</span>
+          <span class="hidden sm:inline tracking-wide">항성도</span>
         </button>
 
-        <div class="panel-glass border rounded-lg px-3 py-1.5 flex items-center gap-2.5 min-w-0">
+        <div class="px-3 py-1 flex items-center gap-2 min-w-0">
           <div class="flex flex-col min-w-0">
-            <h1 class="text-xs font-semibold tracking-wider uppercase text-[var(--foreground)] leading-tight truncate">
+            <h1 class="text-[10px] font-semibold tracking-[0.2em] uppercase text-[var(--muted-foreground)] leading-tight truncate">
               COSMOS VOYAGER
             </h1>
-            <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] leading-tight truncate">
-              <span id="hud-location" class="truncate text-[var(--foreground)] font-medium">태양 (Sol)</span>
-              <span>·</span>
-              <span id="hud-scale-name" class="tabular truncate">근접 성간</span>
+            <div class="flex items-center gap-1.5 text-xs leading-tight truncate">
+              <span id="hud-location" class="truncate text-[var(--foreground)] font-medium">태양 (Sun / Sol)</span>
+              <span class="text-[var(--muted-foreground)]">·</span>
+              <span id="hud-scale-name" class="tabular truncate text-[var(--primary)]">항성계 / 행성 궤도</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Center: Universal Search Bar -->
-      <div class="pointer-events-auto relative flex-1 max-w-md min-w-[200px] order-3 sm:order-2 w-full sm:w-auto">
-        <div class="panel-glass border rounded-lg flex items-center px-2.5 py-1.5 gap-2 focus-within:ring-1 focus-within:ring-[var(--primary)]">
-          <svg class="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      <!-- Center: Slim Translucent Universal Search -->
+      <div class="pointer-events-auto relative flex-1 max-w-sm min-w-[190px] order-3 sm:order-2 w-full sm:w-auto">
+        <div class="panel-glass border rounded-lg flex items-center px-2.5 py-1.5 gap-2 focus-within:border-[var(--primary)]/70 transition">
+          <svg class="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
           </svg>
           <input id="search-input" type="text" autocomplete="off"
-            placeholder="은하·별 검색 또는 코드 입력 (안드로메다, M87, NGC 1300, HIP 32349...)"
-            class="w-full bg-transparent text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none" />
+            placeholder="별·은하 검색 (시리우스, 베텔게우스, M31, NGC 1300...)"
+            class="w-full bg-transparent text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/80 outline-none" />
           <button id="btn-clear-search" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1" aria-label="검색 지우기">✕</button>
         </div>
         <!-- Instant Search Results Dropdown -->
         <div id="search-dropdown"
-          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-xl max-h-72 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
+          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-2xl max-h-72 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
         </div>
       </div>
 
-      <!-- Right: Visual Overlays & Immersion Controls -->
-      <div class="pointer-events-auto flex items-center gap-1.5 order-2 sm:order-3">
-        <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시"
-          class="panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          탐사선
-        </button>
-        <button id="btn-toggle-audio" title="우주 앰비언트 사운드 및 워프 음향 (Web Audio)"
-          class="panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          사운드
-        </button>
-        <button id="btn-toggle-labels" title="천체 이름 표시"
-          class="hidden sm:inline-flex panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          라벨
-        </button>
-        <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터 표시"
-          class="hidden sm:inline-flex panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          궤적
-        </button>
-        <button id="btn-toggle-grid" title="좌표 격자 및 성간 연결선"
-          class="hidden lg:inline-flex panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          격자
-        </button>
-        <button id="btn-toggle-web" title="우주 거대구조 필라멘트"
-          class="hidden lg:inline-flex panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium transition hover:opacity-90">
-          코스믹 웹
-        </button>
-        <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)"
-          class="panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--foreground)] hover:opacity-90 transition">
-          몰입
-        </button>
-        <button id="btn-home" title="태양계로 복귀"
-          class="panel-glass border rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--foreground)] hover:opacity-90 active:scale-95 transition">
-          태양계
-        </button>
+      <!-- Right: Single Unified Optical Instrument Capsule -->
+      <div class="pointer-events-auto panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden order-2 sm:order-3">
+        <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hud-btn">탐사선</button>
+        <button id="btn-toggle-audio" title="우주 앰비언트 사운드 및 워프 음향" class="hud-btn">사운드</button>
+        <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden sm:inline-flex hud-btn">라벨</button>
+        <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden sm:inline-flex hud-btn">궤적</button>
+        <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
+        <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
+        <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hud-btn text-[var(--foreground)]">몰입</button>
+        <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--primary)] font-semibold">태양</button>
       </div>
     </header>
 
@@ -185,7 +187,7 @@
 
     <!-- Left Collapsible Catalog & Tour Sidebar -->
     <aside id="sidebar-panel"
-      class="fixed top-[60px] sm:top-[62px] bottom-[114px] left-2.5 sm:left-3 z-20 w-[calc(100vw-20px)] sm:w-80 panel-glass border rounded-xl shadow-xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
+      class="fixed top-[56px] sm:top-[58px] bottom-[108px] left-2.5 sm:left-3.5 z-20 w-[calc(100vw-20px)] sm:w-72 panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
       <!-- Mode Tabs: Catalog / Tours / History -->
       <div class="flex border-b border-[var(--border)] text-xs font-medium shrink-0">
         <button data-side-tab="catalog" class="side-tab-btn flex-1 py-2.5 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)]">
@@ -268,125 +270,125 @@
       </div>
     </aside>
 
-    <!-- Right Target Inspector Card -->
+    <!-- Right Target Telemetry Visor -->
     <section id="inspector-card"
-      class="fixed bottom-[114px] right-2.5 sm:right-3 z-20 w-[calc(100vw-20px)] sm:w-[340px] max-h-[calc(100vh-186px)] panel-glass border rounded-xl shadow-xl flex flex-col overflow-hidden transition-all duration-200">
+      class="fixed bottom-[108px] right-2.5 sm:right-3.5 z-20 w-[calc(100vw-20px)] sm:w-[324px] max-h-[calc(100vh-176px)] panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-all duration-200">
       <!-- Fixed Card Header -->
-      <div class="px-3 pt-3 pb-2 border-b border-[var(--border)]/60 flex items-start justify-between gap-2 shrink-0">
+      <div class="px-3.5 pt-3 pb-2.5 border-b border-[var(--border)]/60 flex items-start justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <span id="insp-dot" class="w-3 h-3 rounded-full shrink-0 shadow-sm"></span>
-            <h2 id="insp-name" class="text-sm font-semibold text-[var(--foreground)] truncate">태양</h2>
+            <span id="insp-dot" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+            <h2 id="insp-name" class="text-sm font-semibold tracking-tight text-[var(--foreground)] truncate">태양</h2>
           </div>
-          <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
-            <span id="insp-en" class="truncate">Sol / Sun</span>
+          <div class="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)] mt-0.5 truncate">
+            <span id="insp-en" class="truncate">Sun / Sol</span>
             <span>·</span>
-            <span id="insp-code" class="font-mono">SOL-0</span>
+            <span id="insp-code" class="font-mono tracking-wider">SOL-0</span>
           </div>
-          <div id="insp-coords" class="text-xs font-mono tabular text-[var(--muted-foreground)] mt-0.5 truncate">
-            태양계 기준 · RA 00h 00m · Dec +00°00'
+          <div id="insp-coords" class="text-[11px] font-mono tabular text-[var(--muted-foreground)]/90 mt-0.5 truncate">
+            태양계 중심 · RA 00h 00m · Dec +00°00'
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="btn-toggle-star-detail" title="항성 상세 정보 접기/펼치기"
-            class="hidden text-xs px-1.5 py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
-            상세
+            class="hidden text-[11px] px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+            접기
           </button>
           <button id="btn-close-inspector" title="정보 패널 접기"
-            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] p-1 rounded">
+            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-0.5 rounded transition">
             ✕
           </button>
         </div>
       </div>
 
-      <!-- Scrollable Body -->
-      <div class="p-3 space-y-2.5 overflow-y-auto cosmos-scroll flex-1 min-h-0">
-        <!-- Core Live Telemetry Grid -->
-        <div class="grid grid-cols-2 gap-1.5 text-xs">
-          <div class="rounded-lg border border-[var(--border)]/70 px-2.5 py-1.5 bg-[var(--background)]/40">
-            <div class="text-[var(--muted-foreground)]">실시간 지구 거리</div>
+      <!-- Scrollable Airy Telemetry Body (no heavy nested SaaS boxes!) -->
+      <div class="px-3.5 py-2.5 space-y-3 overflow-y-auto cosmos-scroll flex-1 min-h-0">
+        <!-- Core Live Telemetry Grid (Hairline Separated) -->
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+          <div class="border-b border-[var(--border)]/50 pb-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">실시간 지구 거리</div>
             <div id="insp-dist" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5">0 ly</div>
           </div>
-          <div class="rounded-lg border border-[var(--border)]/70 px-2.5 py-1.5 bg-[var(--background)]/40">
-            <div class="text-[var(--muted-foreground)]">실제 운동 속도</div>
+          <div class="border-b border-[var(--border)]/50 pb-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">실제 운동 속도</div>
             <div id="insp-vel" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5 truncate">220 km/s (은하 공전)</div>
           </div>
-          <div class="rounded-lg border border-[var(--border)]/70 px-2.5 py-1.5 bg-[var(--background)]/40">
-            <div class="text-[var(--muted-foreground)]">분류 / 분광형</div>
+          <div class="border-b border-[var(--border)]/50 pb-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">분류 / 분광형</div>
             <div id="insp-type" class="font-mono font-medium text-[var(--foreground)] mt-0.5 truncate">G2V 주계열성</div>
           </div>
-          <div class="rounded-lg border border-[var(--border)]/70 px-2.5 py-1.5 bg-[var(--background)]/40">
-            <div class="text-[var(--muted-foreground)]">크기 / 시점</div>
+          <div class="border-b border-[var(--border)]/50 pb-1.5">
+            <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">크기 / 시점</div>
             <div id="insp-size" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5 truncate">1.39M km</div>
           </div>
         </div>
 
         <!-- Detailed Star Astrophysics Section (Visible when a Star is selected) -->
-        <div id="star-detail-section" class="hidden space-y-2.5 pt-2 border-t border-[var(--border)]/60">
+        <div id="star-detail-section" class="hidden space-y-3">
           <!-- Spectral Class O-B-A-F-G-K-M Color-Temperature Bar -->
           <div class="space-y-1">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--muted-foreground)] font-medium">분광형 색온도 스펙트럼</span>
-              <span id="star-temp-badge" class="font-mono tabular font-semibold text-[var(--foreground)]">5,778 K</span>
+              <span class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">분광 색온도 스펙트럼</span>
+              <span id="star-temp-badge" class="font-mono tabular font-semibold text-[var(--primary)]">5,778 K</span>
             </div>
-            <div class="relative pt-1 pb-3">
-              <div class="h-2 rounded-full w-full"
+            <div class="relative pt-1 pb-2.5">
+              <div class="h-1.5 rounded-full w-full opacity-90"
                 style="background: linear-gradient(90deg, #8ab0ff 0%, #b4ccff 16%, #e4eeff 32%, #f9f6ea 48%, #ffe5a8 64%, #ffbe78 80%, #ff7a4a 100%);">
               </div>
               <div id="star-spec-marker"
-                class="absolute top-0 -translate-x-1/2 w-2.5 h-3.5 rounded-sm border border-white bg-[var(--foreground)] shadow transition-all duration-300"
+                class="absolute top-0 -translate-x-1/2 w-2 h-3.5 rounded-sm border border-white bg-[var(--foreground)] shadow transition-all duration-300"
                 style="left: 60%;">
               </div>
-              <div class="flex justify-between text-[11px] font-mono text-[var(--muted-foreground)] mt-1 px-0.5">
+              <div class="flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] mt-1 px-0.5">
                 <span>O</span><span>B</span><span>A</span><span>F</span><span>G</span><span>K</span><span>M</span>
               </div>
             </div>
           </div>
 
-          <!-- 6-Metric Stellar Physics Grid -->
-          <div class="grid grid-cols-2 gap-1.5 text-xs">
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">질량 (Mass)</div>
+          <!-- 6-Metric Hairline Stellar Physics Grid -->
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">질량 (Mass)</div>
               <div id="star-mass" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5">1.00 M☉</div>
             </div>
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">광도 (Luminosity)</div>
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">광도 (Luminosity)</div>
               <div id="star-lum" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5">1.00 L☉</div>
             </div>
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">겉보기 / 절대등급</div>
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">겉보기 / 절대등급</div>
               <div id="star-mag" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5">-26.7 / +4.83</div>
             </div>
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">생명체 거주영역(HZ)</div>
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">생명체 거주영역</div>
               <div id="star-hz" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5 truncate">0.95 ~ 1.37 AU</div>
             </div>
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">추정 나이</div>
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">추정 나이</div>
               <div id="star-age" class="font-mono tabular font-medium text-[var(--foreground)] mt-0.5 truncate">46억 년</div>
             </div>
-            <div class="rounded-lg border border-[var(--border)]/60 px-2.5 py-1.5 bg-[var(--background)]/35">
-              <div class="text-[var(--muted-foreground)]">진화 단계</div>
+            <div class="border-b border-[var(--border)]/40 pb-1">
+              <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">진화 단계</div>
               <div id="star-stage" class="font-medium text-[var(--foreground)] mt-0.5 truncate">주계열성</div>
             </div>
           </div>
 
           <!-- Solar Radius Comparison Bar -->
-          <div class="rounded-lg border border-[var(--border)]/60 p-2 bg-[var(--background)]/35 space-y-1.5">
+          <div class="space-y-1.5 pt-0.5">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--muted-foreground)]">태양 대비 반지름 (로그 척도)</span>
+              <span class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">태양 대비 반지름 (로그)</span>
               <span id="star-rad-ratio" class="font-mono tabular font-medium text-[var(--foreground)]">1.00 R☉</span>
             </div>
             <div class="space-y-1">
-              <div class="flex items-center gap-2 text-[11px]">
+              <div class="flex items-center gap-2 text-[10px]">
                 <span class="w-8 text-[var(--muted-foreground)] shrink-0">태양</span>
-                <div class="flex-1 h-1.5 rounded-full bg-[var(--border)]/60 overflow-hidden">
-                  <div class="h-full rounded-full bg-[#ffe8b6]" style="width: 34%;"></div>
+                <div class="flex-1 h-1 rounded-full bg-[var(--foreground)]/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-[#ffe8b6]/80" style="width: 34%;"></div>
                 </div>
               </div>
-              <div class="flex items-center gap-2 text-[11px]">
+              <div class="flex items-center gap-2 text-[10px]">
                 <span class="w-8 text-[var(--foreground)] font-medium shrink-0">선택별</span>
-                <div class="flex-1 h-1.5 rounded-full bg-[var(--border)]/60 overflow-hidden">
+                <div class="flex-1 h-1 rounded-full bg-[var(--foreground)]/10 overflow-hidden">
                   <div id="star-rad-bar" class="h-full rounded-full transition-all duration-300" style="width: 34%; background: #ffe8b6;"></div>
                 </div>
               </div>
@@ -394,41 +396,41 @@
           </div>
 
           <!-- Mini Hertzsprung-Russell (H-R) Diagram -->
-          <div class="rounded-lg border border-[var(--border)]/60 p-2 bg-[var(--background)]/40 space-y-1">
+          <div class="space-y-1 pt-0.5">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--muted-foreground)] font-medium">H-R 도표 위치</span>
-              <span class="text-[11px] font-mono text-[var(--muted-foreground)]">온도(K) ↔ 광도(L☉)</span>
+              <span class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">H-R 도표 위치</span>
+              <span class="text-[10px] font-mono text-[var(--muted-foreground)]">T_eff(K) ↔ L(L☉)</span>
             </div>
-            <canvas id="hr-canvas" width="296" height="122" class="w-full h-[116px] rounded block"></canvas>
+            <canvas id="hr-canvas" width="296" height="122" class="w-full h-[112px] rounded border border-[var(--border)]/50 block"></canvas>
           </div>
 
           <!-- Orbiting Planets & Binary Companion List -->
-          <div id="star-system-box" class="space-y-1">
+          <div id="star-system-box" class="space-y-1.5">
             <div class="flex items-center justify-between text-xs">
-              <span class="text-[var(--muted-foreground)] font-medium">소속 행성 · 동반성</span>
-              <span id="star-planet-count" class="font-mono text-[var(--muted-foreground)]"></span>
+              <span class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">소속 행성 · 동반성</span>
+              <span id="star-planet-count" class="text-[11px] font-mono text-[var(--muted-foreground)]"></span>
             </div>
             <div id="star-planet-pills" class="flex flex-wrap gap-1"></div>
           </div>
         </div>
 
         <!-- Description -->
-        <p id="insp-desc" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+        <p id="insp-desc" class="text-xs text-[var(--muted-foreground)] leading-relaxed pt-1 border-t border-[var(--border)]/40"></p>
       </div>
 
       <!-- Fixed Action Footer -->
-      <div class="px-3 py-2.5 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5 shrink-0">
+      <div class="px-3.5 py-2 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5 shrink-0">
         <button id="btn-warp-target"
-          class="flex-1 py-2 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+          class="flex-1 py-1.5 px-3 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
           <span>워프 이동</span>
           <span class="font-mono opacity-80">↵</span>
         </button>
         <button id="btn-explore-interior"
-          class="hidden py-2 px-2.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--secondary)]/60 transition">
+          class="hidden py-1.5 px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
           은하 내부 탐험
         </button>
         <button id="btn-inspect-system"
-          class="hidden py-2 px-2.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--secondary)]/60 transition">
+          class="hidden py-1.5 px-2.5 rounded-md border border-[var(--border)] text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 transition">
           행성계 보기
         </button>
       </div>
@@ -436,15 +438,16 @@
 
     <!-- Minimized Inspector Pill (when closed) -->
     <button id="btn-open-inspector"
-      class="hidden fixed bottom-[114px] right-3 z-20 panel-glass border rounded-lg px-3 py-2 text-xs font-medium text-[var(--foreground)] shadow-lg hover:opacity-90">
-      천체 정보 보기
+      class="hidden fixed bottom-[108px] right-3 z-20 panel-glass visor-brackets border rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--foreground)] shadow-xl hover:opacity-90 flex items-center gap-2">
+      <span id="btn-open-dot" class="w-2 h-2 rounded-full bg-[#ffe8b6]"></span>
+      <span id="btn-open-label">태양 · 상세정보</span>
     </button>
 
     <!-- Warp Transit Telemetry Overlay -->
     <div id="warp-hud"
-      class="hidden pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-30 panel-glass border rounded-xl px-4 py-2.5 shadow-2xl min-w-[260px] max-w-[90vw] text-center">
-      <div class="text-xs uppercase tracking-widest text-[var(--primary)] font-semibold warp-pulse">
-        HYPER-WARP ENGAGED
+      class="hidden pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 panel-glass visor-brackets border rounded-lg px-5 py-2.5 shadow-2xl min-w-[260px] max-w-[90vw] text-center">
+      <div class="text-[10px] uppercase tracking-[0.26em] text-[var(--primary)] font-semibold warp-pulse">
+        ALCUBIERRE WARP DRIVE
       </div>
       <div id="warp-dest-name" class="text-sm font-semibold text-[var(--foreground)] mt-0.5 truncate"></div>
       <div class="flex items-center justify-center gap-3 text-xs font-mono tabular text-[var(--muted-foreground)] mt-1">
@@ -452,72 +455,72 @@
         <span>·</span>
         <span id="warp-rem-readout">잔여 0 ly</span>
       </div>
-      <div class="w-full h-1 rounded-full bg-[var(--border)] mt-2 overflow-hidden">
+      <div class="w-full h-0.5 rounded-full bg-[var(--border)] mt-2 overflow-hidden">
         <div id="warp-progress-bar" class="h-full bg-[var(--primary)] transition-none" style="width:0%"></div>
       </div>
     </div>
 
-    <!-- Bottom Cosmic Time Engine + Logarithmic Scale Dock -->
-    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-end justify-center">
-      <div class="pointer-events-auto panel-glass border rounded-xl px-3 py-2 w-full max-w-4xl shadow-xl space-y-1.5">
+    <!-- Bottom Cosmic Time Engine + Logarithmic Scale Visor Console -->
+    <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-end justify-center">
+      <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg px-3 py-1.5 w-full max-w-4xl shadow-2xl space-y-1.5">
         <!-- Row 1: Cosmic Time Engine (Real Celestial Motion Controls) -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/70 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]/50 text-xs">
           <div class="flex items-center gap-1 shrink-0">
             <button id="btn-time-rev" title="과거 방향으로 역행"
-              class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition font-mono">
+              class="px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition font-mono text-[11px]">
               ⏪
             </button>
             <button id="btn-time-play" title="시간 재생 / 일시정지 (Space)"
-              class="px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition">
+              class="px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 transition text-[11px]">
               일시정지
             </button>
             <button id="btn-time-reset" title="현재 시점(2026년)으로 초기화"
-              class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+              class="px-2 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition text-[11px]">
               현재
             </button>
           </div>
 
           <div class="flex items-center gap-1 overflow-x-auto cosmos-scroll whitespace-nowrap">
-            <button data-rate="0.083333" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1개월/s</button>
-            <button data-rate="1" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1년/s</button>
-            <button data-rate="10000" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1만년/s</button>
-            <button data-rate="1000000" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">100만년/s</button>
-            <button data-rate="100000000" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1억년/s</button>
-            <button data-rate="1000000000" class="time-rate-btn px-1.5 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">10억년/s</button>
+            <button data-rate="0.083333" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1개월/s</button>
+            <button data-rate="1" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1년/s</button>
+            <button data-rate="10000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1만년/s</button>
+            <button data-rate="1000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">100만년/s</button>
+            <button data-rate="100000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1억년/s</button>
+            <button data-rate="1000000000" class="time-rate-btn px-1.5 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">10억년/s</button>
             <button id="btn-time-auto" title="현재 줌 스케일에 맞춰 최적의 실제 운동 속도로 자동 조정"
-              class="px-2 py-0.5 rounded border border-[var(--border)] text-xs font-medium text-[var(--primary)] hover:opacity-85 transition">
+              class="px-2 py-0.5 rounded border border-[var(--border)] text-[11px] font-medium text-[var(--primary)] hover:opacity-85 transition">
               자동배속
             </button>
           </div>
 
-          <div class="flex items-center gap-2 font-mono tabular shrink-0">
+          <div class="flex items-center gap-2 font-mono tabular shrink-0 text-[11px]">
             <span id="hud-epoch" class="text-[var(--foreground)] font-medium">AD 2026</span>
-            <span id="hud-cosmic-event" class="hidden px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--primary)] text-xs font-sans font-medium"></span>
+            <span id="hud-cosmic-event" class="hidden px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--primary)] text-[11px] font-sans font-medium"></span>
           </div>
         </div>
 
         <!-- Row 2: Scale Presets & FOV -->
-        <div class="flex items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-1.5 overflow-x-auto cosmos-scroll whitespace-nowrap">
-            <button data-scale="-4.2" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성계</button>
-            <button data-scale="1.4" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성간</button>
-            <button data-scale="4.7" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
-            <button data-scale="6.6" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">국부군</button>
-            <button data-scale="8.5" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단</button>
-            <button data-scale="10.7" class="scale-preset-btn px-2 py-0.5 rounded text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">관측 우주</button>
+        <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center gap-1 overflow-x-auto cosmos-scroll whitespace-nowrap">
+            <button data-scale="-3.75" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">항성계</button>
+            <button data-scale="1.4" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성간</button>
+            <button data-scale="4.7" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">은하</button>
+            <button data-scale="6.6" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">국부군</button>
+            <button data-scale="8.5" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단</button>
+            <button data-scale="10.7" class="scale-preset-btn px-2 py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">관측 우주</button>
           </div>
-          <div class="font-mono tabular text-[var(--foreground)] shrink-0" id="hud-fov-scale">시야 25.0 ly</div>
+          <div class="font-mono tabular text-[var(--foreground)] shrink-0" id="hud-fov-scale">시야 11.2 AU</div>
         </div>
 
         <!-- Row 3: Logarithmic Scale Slider -->
         <div class="flex items-center gap-3">
-          <span class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">AU</span>
-          <input id="scale-slider" type="range" min="-4.8" max="10.85" step="0.01" value="1.4"
+          <span class="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0">AU</span>
+          <input id="scale-slider" type="range" min="-4.8" max="10.85" step="0.01" value="-3.75"
             aria-label="우주 로그 스케일 조절"
             class="scale-slider flex-1 min-w-0" />
-          <span class="text-xs font-mono text-[var(--muted-foreground)] shrink-0">46.5 Gly</span>
-          <span class="hidden md:inline text-xs text-[var(--muted-foreground)] shrink-0 pl-2 border-l border-[var(--border)]">
-            드래그: 회전 · 휠: 줌 · Space: 재생/정지 · WASD: 비행
+          <span class="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0">46.5 Gly</span>
+          <span class="hidden md:inline text-[10px] text-[var(--muted-foreground)] shrink-0 pl-2 border-l border-[var(--border)]">
+            드래그: 회전 · 휠: 줌 · H: 몰입 뷰 · Space: 재생/정지
           </span>
         </div>
       </div>
@@ -1886,12 +1889,12 @@
       return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
 
-    // 1) Procedural Boiling Solar Photosphere Texture (seamless horizontal wrap for real star spin!)
+    // 1) Procedural Domain-Warped Boiling Solar Photosphere Texture (256x128 seamless horizontal wrap)
     const STAR_TEX_CACHE = new Map();
     function getStarTexture(star) {
       const key = star.id;
       if (STAR_TEX_CACHE.has(key)) return STAR_TEX_CACHE.get(key);
-      const w = 128, h = 64;
+      const w = 256, h = 128;
       const off = document.createElement('canvas');
       off.width = w; off.height = h;
       const octx = off.getContext('2d');
@@ -1899,29 +1902,81 @@
       const data = img.data;
       const [br, bg, bb] = hexToRgb(star.color || '#ffe8b6');
       const seed = hashString('stex-' + star.id) % 10000;
+      const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
 
       for (let y = 0; y < h; y++) {
         const v = y / h;
+        const lat = Math.abs(v - 0.5) * 2;
         for (let x = 0; x < w; x++) {
           const u = x / w;
-          const gran = fbmWrapX(u, v, 10, 6, 4, seed);
-          const fine = fbmWrapX(u, v, 24, 14, 3, seed + 511);
-          const spot = fbmWrapX(u, v, 6, 4, 2, seed + 919);
-          // Bright convection cells + rare cooler sunspot pits
-          let intensity = 0.62 + gran * 0.45 + (fine - 0.5) * 0.25;
-          if (spot < 0.24 && Math.abs(v - 0.5) < 0.34) {
-            intensity *= 0.48 + (spot / 0.24) * 0.52;
+          // Domain warping creates realistic curling magnetic convection filaments
+          const warpX = (fbmWrapX(u, v, isSupergiant ? 5 : 8, isSupergiant ? 4 : 6, 3, seed + 131) - 0.5) * 0.14;
+          const warpY = (fbmWrapX(u + 0.37, v, isSupergiant ? 5 : 8, isSupergiant ? 4 : 6, 3, seed + 277) - 0.5) * 0.10;
+          const wu = ((u + warpX) % 1 + 1) % 1;
+          const wv = Math.max(0.01, Math.min(0.99, v + warpY));
+
+          // Multi-scale convection granules + incandescent ridge network (faculae)
+          const superGran = fbmWrapX(wu, wv, isSupergiant ? 6 : 12, isSupergiant ? 4 : 8, 4, seed);
+          const fineGran = fbmWrapX(wu, wv, isSupergiant ? 16 : 30, isSupergiant ? 10 : 18, 3, seed + 511);
+          const ridge = 1 - Math.abs(fbmWrapX(wu, wv, 14, 9, 3, seed + 733) * 2 - 1);
+          const faculae = Math.pow(Math.max(0, ridge), 3.2) * 0.36;
+          const spot = fbmWrapX(u, v, 7, 5, 3, seed + 919);
+
+          let intensity = 0.52 + superGran * 0.48 + (fineGran - 0.48) * 0.28 + faculae;
+
+          // Realistic sunspot umbra + warm penumbra concentrated in active mid-latitude belts
+          if (spot < 0.25 && lat < 0.68) {
+            const sp = spot / 0.25;
+            const umbra = sp < 0.52 ? (0.18 + sp * 0.55) : (0.46 + (sp - 0.52) * 1.12);
+            intensity *= umbra;
           }
+
+          // Hot plasma blackbody shift: dark regions shift deeper amber/red, hot peaks blow out white-hot
+          const coolShift = Math.max(0, 0.72 - intensity);
+          const hot = Math.pow(Math.max(0, intensity - 0.84), 1.35) * 2.1;
           const idx = (y * w + x) * 4;
-          const hot = Math.max(0, intensity - 0.88) * 2.2;
-          data[idx]     = Math.min(255, Math.round(br * intensity + 255 * hot));
-          data[idx + 1] = Math.min(255, Math.round(bg * intensity + 245 * hot));
-          data[idx + 2] = Math.min(255, Math.round(bb * intensity + 225 * hot));
+          data[idx]     = Math.min(255, Math.max(0, Math.round(br * (intensity + coolShift * 0.22) + 255 * hot)));
+          data[idx + 1] = Math.min(255, Math.max(0, Math.round(bg * (intensity - coolShift * 0.14) + 248 * hot)));
+          data[idx + 2] = Math.min(255, Math.max(0, Math.round(bb * (intensity - coolShift * 0.32) + 232 * hot)));
           data[idx + 3] = 255;
         }
       }
       octx.putImageData(img, 0, 0);
       STAR_TEX_CACHE.set(key, off);
+      return off;
+    }
+
+    // 1B) Counter-Drifting Chromosphere Plasma Overlay (creates genuine 3D boiling motion!)
+    const CHROMO_TEX_CACHE = new Map();
+    function getChromosphereTexture(hexColor) {
+      const key = hexColor || '#ffe8b6';
+      if (CHROMO_TEX_CACHE.has(key)) return CHROMO_TEX_CACHE.get(key);
+      const w = 128, h = 64;
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(w, h);
+      const data = img.data;
+      const [br, bg, bb] = hexToRgb(key);
+      const seed = hashString('chromo-' + key) % 10000;
+
+      for (let y = 0; y < h; y++) {
+        const v = y / h;
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          const n1 = fbmWrapX(u, v, 9, 6, 3, seed);
+          const n2 = fbmWrapX(u + 0.25, v, 18, 12, 2, seed + 409);
+          const filament = Math.pow(Math.max(0, 1 - Math.abs(n1 * 2 - 1)), 2.4);
+          const alpha = Math.max(0, Math.min(1, (filament * 0.72 + (n2 - 0.5) * 0.38) * 1.15));
+          const idx = (y * w + x) * 4;
+          data[idx]     = Math.min(255, Math.round(br * 0.65 + 255 * 0.35));
+          data[idx + 1] = Math.min(255, Math.round(bg * 0.65 + 248 * 0.35));
+          data[idx + 2] = Math.min(255, Math.round(bb * 0.65 + 235 * 0.35));
+          data[idx + 3] = Math.round(alpha * 225);
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      CHROMO_TEX_CACHE.set(key, off);
       return off;
     }
 
@@ -2660,13 +2715,13 @@
       prevPitch: 0.38,
 
       // Logarithmic viewing radius (10^logScale light-years)
-      logScale: 1.4, // ~25 ly default (nearby interstellar neighborhood)
-      targetLogScale: 1.4,
-      prevLogScale: 1.4,
+      logScale: -3.75, // Immersive Solar System orbital view (living Sun + planets on boot!)
+      targetLogScale: -3.75,
+      prevLogScale: -3.75,
 
       // Cosmic Time Engine (Real Celestial Motion)
       simYears: 0,          // Years relative to present (2026)
-      timeRate: 10000,      // Simulation years per real second
+      timeRate: 0.083333,   // 1 month/sec for live planetary orbits at Solar System scale
       timePlaying: true,
       timeDir: 1,           // +1 forward, -1 reverse
       autoTimeRate: true,   // Automatically match ideal time rate when scale changes
@@ -2688,9 +2743,9 @@
         duration: 2100,
         fromPos: { x: 0, y: 0, z: 0 },
         toPos: { x: 0, y: 0, z: 0 },
-        fromLogScale: 1.4,
+        fromLogScale: -3.75,
         peakLogScale: 5.0,
-        toLogScale: 1.4,
+        toLogScale: -3.75,
         destObj: null,
         totalDist: 0
       },
@@ -2706,7 +2761,7 @@
       activeCategory: 'all',
       sortBy: 'distance',
       sidebarOpen: window.innerWidth >= 768,
-      inspectorOpen: true,
+      inspectorOpen: window.innerWidth >= 768,
       history: [CATALOG_MAP.get('sol')],
 
       // Guided tour state
@@ -2743,6 +2798,79 @@
       octx.fillStyle = g;
       octx.fillRect(0, 0, size, size);
       GLOW_SPRITES.set(hexColor, off);
+      return off;
+    }
+
+    // Photorealistic Optical HDR Star PSF Sprite (128x128: Moffat/Airy core + blackbody halo + chromatic diffraction spikes)
+    const HDR_STAR_SPRITES = new Map();
+    function getHDRStarSprite(hexColor) {
+      const key = hexColor || '#ffe8b6';
+      if (HDR_STAR_SPRITES.has(key)) return HDR_STAR_SPRITES.get(key);
+      const size = 128;
+      const half = size / 2;
+      const off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext('2d');
+      const [r, g, b] = hexToRgb(key);
+
+      // 1) Long exponential atmospheric/optical scatter bloom
+      const outer = octx.createRadialGradient(half, half, 0, half, half, half);
+      outer.addColorStop(0, `rgba(255, 255, 255, 1)`);
+      outer.addColorStop(0.06, `rgba(255, 253, 248, 0.96)`);
+      outer.addColorStop(0.14, `rgba(${Math.min(255, r + 42)}, ${Math.min(255, g + 38)}, ${Math.min(255, b + 34)}, 0.82)`);
+      outer.addColorStop(0.28, `rgba(${r}, ${g}, ${b}, 0.34)`);
+      outer.addColorStop(0.54, `rgba(${r}, ${g}, ${b}, 0.10)`);
+      outer.addColorStop(0.80, `rgba(${r}, ${g}, ${b}, 0.025)`);
+      outer.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      octx.fillStyle = outer;
+      octx.fillRect(0, 0, size, size);
+
+      // 2) Tapered Optical Diffraction Spikes (Primary 4-point + delicate 60-deg telescope secondary)
+      octx.save();
+      octx.translate(half, half);
+      octx.globalCompositeOperation = 'lighter';
+
+      const drawSpike = (angle, len, thick, alpha, chromatic) => {
+        octx.save();
+        octx.rotate(angle);
+        const sg = octx.createLinearGradient(-len, 0, len, 0);
+        sg.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        sg.addColorStop(0.24, chromatic ? `rgba(110, 200, 255, ${(alpha * 0.28).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(alpha * 0.25).toFixed(3)})`);
+        sg.addColorStop(0.42, `rgba(${Math.min(255, r + 60)}, ${Math.min(255, g + 55)}, ${Math.min(255, b + 50)}, ${(alpha * 0.72).toFixed(3)})`);
+        sg.addColorStop(0.5, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+        sg.addColorStop(0.58, `rgba(${Math.min(255, r + 60)}, ${Math.min(255, g + 55)}, ${Math.min(255, b + 50)}, ${(alpha * 0.72).toFixed(3)})`);
+        sg.addColorStop(0.76, chromatic ? `rgba(255, 205, 130, ${(alpha * 0.28).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(alpha * 0.25).toFixed(3)})`);
+        sg.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        octx.fillStyle = sg;
+        octx.beginPath();
+        octx.moveTo(-len, 0);
+        octx.quadraticCurveTo(0, -thick, len, 0);
+        octx.quadraticCurveTo(0, thick, -len, 0);
+        octx.closePath();
+        octx.fill();
+        octx.restore();
+      };
+
+      // Horizontal & vertical crisp primary spikes with subtle prism fringe
+      drawSpike(0, half * 0.96, 1.8, 0.88, true);
+      drawSpike(Math.PI / 2, half * 0.92, 1.65, 0.82, false);
+      // Subtle diagonal secondary optical glints
+      drawSpike(Math.PI / 4, half * 0.44, 0.95, 0.30, false);
+      drawSpike(-Math.PI / 4, half * 0.44, 0.95, 0.30, false);
+
+      // 3) Incandescent Saturated Airy Disk Core
+      const core = octx.createRadialGradient(0, 0, 0, 0, 0, 7.5);
+      core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      core.addColorStop(0.45, 'rgba(255, 254, 250, 0.92)');
+      core.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      octx.fillStyle = core;
+      octx.beginPath();
+      octx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      octx.fill();
+
+      octx.restore();
+      HDR_STAR_SPRITES.set(key, off);
       return off;
     }
 
@@ -3097,14 +3225,17 @@
           ctx.lineTo(p.x + vx * stretch, p.y + vy * stretch);
           ctx.stroke();
         } else {
-          const twinkle = s.bright ? (0.84 + 0.16 * Math.sin(state.time * 2.6 + i * 1.7)) : 1;
+          const twinkle = s.bright ? (0.80 + 0.20 * Math.sin(state.time * 2.9 + i * 1.7) * Math.cos(state.time * 1.1 + i * 0.6)) : 1;
           if (s.bright) {
-            const gsp = getGlowSprite(s.color);
-            const br = s.size * 3.1;
-            ctx.globalAlpha = s.alpha * twinkle * 0.88;
+            const gsp = getHDRStarSprite(s.color);
+            const br = s.size * 5.2;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.min(1, s.alpha * twinkle * 0.96);
             ctx.drawImage(gsp, p.x - br, p.y - br, br * 2, br * 2);
+            ctx.restore();
           } else {
-            ctx.globalAlpha = s.alpha;
+            ctx.globalAlpha = s.alpha * (0.86 + 0.14 * Math.sin(state.time * 1.6 + i * 2.3));
             ctx.fillStyle = s.color;
             ctx.fillRect(p.x, p.y, s.size, s.size);
           }
@@ -3316,11 +3447,19 @@
 
         // Core glowing sprite or close-up living photosphere for the object
         let spriteRadius = 7;
-        const isCloseStar = obj.cat === 'star' && isFocused && state.logScale < -2.2;
+        const isCloseStar = obj.cat === 'star' && isFocused && state.logScale < -1.5;
         if (obj.cat === 'star') {
-          spriteRadius = isCloseStar
-            ? Math.max(18, Math.min(54, 18 + (-2.2 - state.logScale) * 14))
-            : Math.max(5.5, Math.min(18, 12 / Math.pow(Math.max(d / viewRadius, 0.25), 0.35)));
+          if (isCloseStar) {
+            const minDim = Math.min(W, H);
+            const tMid = Math.max(0, Math.min(1, (-1.5 - state.logScale) / 2.25)); // -1.5 -> -3.75
+            const tDeep = Math.max(0, Math.min(1, (-3.75 - state.logScale) / 1.05)); // -3.75 -> -4.8
+            const midR = Math.min(56, minDim * 0.085);
+            const maxR = Math.min(118, minDim * 0.22);
+            spriteRadius = 18 + tMid * (midR - 18) + tDeep * (maxR - midR);
+          } else {
+            const lumBoost = obj.id === 'sirius' || obj.id === 'rigel' || obj.id === 'betelgeuse' || obj.id === 'vega' || obj.id === 'canopus' || obj.id === 'r136a1' ? 1.24 : 1.0;
+            spriteRadius = Math.max(7, Math.min(22, (13.5 * lumBoost) / Math.pow(Math.max(d / viewRadius, 0.22), 0.34)));
+          }
         } else if (obj.cat === 'galaxy') {
           spriteRadius = Math.max(6.5, Math.min(18, trueScreenR * 0.22 + 5));
         } else if (obj.cat === 'bh') {
@@ -3331,24 +3470,73 @@
 
         if (isCloseStar) {
           drawCloseStar(obj, proj, spriteRadius, cx, cy, W);
+        } else if (obj.cat === 'star') {
+          // Photorealistic Interstellar Optical HDR Star (Moffat/Airy core + chromatic spikes + live scintillation)
+          const seedPhase = (hashString(obj.id) % 628) * 0.01;
+          const scint = 0.92 + 0.08 * Math.sin(state.time * 3.1 + seedPhase) * Math.cos(state.time * 1.4 + seedPhase * 1.7);
+          const hdrSprite = getHDRStarSprite(obj.color);
+          const hdrR = spriteRadius * (isSelected || isFocused ? 2.85 : 2.35) * scint;
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+
+          // Special Exotic Star Signatures visible even from interstellar distances!
+          if (obj.id === 'psr-b1919-21' || obj.id === 'm1') {
+            // Sweeping Relativistic Pulsar Lighthouse Beams
+            const beamAng = state.time * (obj.id === 'm1' ? 7.5 : 4.2) + seedPhase;
+            const beamLen = spriteRadius * 4.4;
+            ctx.save();
+            ctx.translate(proj.x, proj.y);
+            ctx.rotate(beamAng);
+            const bg = ctx.createLinearGradient(-beamLen, 0, beamLen, 0);
+            bg.addColorStop(0, 'rgba(110, 225, 255, 0)');
+            bg.addColorStop(0.42, 'rgba(130, 232, 255, 0.42)');
+            bg.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+            bg.addColorStop(0.58, 'rgba(130, 232, 255, 0.42)');
+            bg.addColorStop(1, 'rgba(110, 225, 255, 0)');
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.moveTo(-beamLen, -spriteRadius * 0.55);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(beamLen, -spriteRadius * 0.55);
+            ctx.lineTo(beamLen, spriteRadius * 0.55);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(-beamLen, spriteRadius * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          } else if (['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(obj.id)) {
+            // Red Supergiant Dusty Ruby-Ember Circumstellar Mass-Loss Shell
+            const sgR = spriteRadius * 2.4;
+            const sgGrad = ctx.createRadialGradient(proj.x, proj.y, spriteRadius * 0.25, proj.x, proj.y, sgR);
+            sgGrad.addColorStop(0, 'rgba(255, 142, 78, 0.44)');
+            sgGrad.addColorStop(0.48, 'rgba(218, 68, 34, 0.22)');
+            sgGrad.addColorStop(1, 'rgba(140, 28, 12, 0)');
+            ctx.fillStyle = sgGrad;
+            ctx.beginPath();
+            ctx.arc(proj.x, proj.y, sgR, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (['rigel', 'eta-car', 'r136a1', 'pistol', 'deneb'].includes(obj.id)) {
+            // Blue Hypergiant Intense UV-Sapphire Stellar-Wind Halo
+            const bhR = spriteRadius * 2.5;
+            const bhGrad = ctx.createRadialGradient(proj.x, proj.y, spriteRadius * 0.2, proj.x, proj.y, bhR);
+            bhGrad.addColorStop(0, 'rgba(180, 224, 255, 0.46)');
+            bhGrad.addColorStop(0.45, 'rgba(86, 174, 255, 0.20)');
+            bhGrad.addColorStop(1, 'rgba(50, 130, 255, 0)');
+            ctx.fillStyle = bhGrad;
+            ctx.beginPath();
+            ctx.arc(proj.x, proj.y, bhR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.globalAlpha = isSelected || isFocused ? 1.0 : 0.90;
+          ctx.drawImage(hdrSprite, proj.x - hdrR, proj.y - hdrR, hdrR * 2, hdrR * 2);
+          ctx.restore();
         } else if (obj.morph !== 'CMB' && obj.morph !== 'VOID') {
           const sprite = getGlowSprite(obj.color);
           ctx.globalAlpha = isSelected || isFocused ? 0.98 : 0.85;
           ctx.drawImage(sprite, proj.x - spriteRadius, proj.y - spriteRadius, spriteRadius * 2, spriteRadius * 2);
           ctx.globalAlpha = 1;
-
-          // Crisp optical diffraction cross on bright stars
-          if (obj.cat === 'star' && (isFocused || spriteRadius > 10)) {
-            ctx.strokeStyle = obj.color + '88';
-            ctx.lineWidth = 0.8;
-            const sp = spriteRadius * 1.45;
-            ctx.beginPath();
-            ctx.moveTo(proj.x - sp, proj.y);
-            ctx.lineTo(proj.x + sp, proj.y);
-            ctx.moveTo(proj.x, proj.y - sp);
-            ctx.lineTo(proj.x, proj.y + sp);
-            ctx.stroke();
-          }
         }
 
         // Vertical drop-stalk to the reference plane when grid is on (stellar/local-group scales)
@@ -3755,122 +3943,285 @@
       ctx.restore();
     }
 
-    // Photorealistic Living Star (Rotating fBM Solar Plasma + Limb Darkening + Eclipse Coronal Streamers + 6-Point JWST Spikes)
+    // Photorealistic Living Star (Dual-Layer Boiling fBM Plasma + Solar Wind + Prominence Knots + Exotic Envelopes + JWST Chromatic Spikes)
     function drawCloseStar(star, proj, r, cx, cy, W) {
       const t = state.time;
       const col = star.color || '#ffe8b6';
+      const [cr, cg, cb] = hexToRgb(col);
       const tex = getStarTexture(star);
+      const chromo = getChromosphereTexture(col);
+      const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
+      const isPulsar = star.id === 'psr-b1919-21' || star.id === 'm1';
+      const isHypergiant = ['rigel', 'eta-car', 'r136a1', 'pistol', 'deneb'].includes(star.id);
+
       ctx.save();
       ctx.translate(proj.x, proj.y);
 
-      // 1) Multi-layer Additive Atmospheric Corona + Solar Eclipse Coronal Streamers
+      // 1) Multi-layer Additive HDR Outer Corona + Specialized Astrophysical Envelopes
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const corona = ctx.createRadialGradient(0, 0, r * 0.75, 0, 0, r * 4.8);
-      corona.addColorStop(0, col + 'cc');
-      corona.addColorStop(0.22, col + '66');
-      corona.addColorStop(0.55, col + '1e');
-      corona.addColorStop(1, col + '00');
+
+      // Deep exponential atmospheric corona bloom
+      const coronaR = r * (isSupergiant ? 5.8 : isHypergiant ? 5.6 : 5.1);
+      const corona = ctx.createRadialGradient(0, 0, r * 0.72, 0, 0, coronaR);
+      corona.addColorStop(0, `rgba(255, 254, 248, 0.92)`);
+      corona.addColorStop(0.14, `rgba(${Math.min(255, cr + 38)}, ${Math.min(255, cg + 32)}, ${Math.min(255, cb + 24)}, 0.68)`);
+      corona.addColorStop(0.34, `rgba(${cr}, ${cg}, ${cb}, 0.28)`);
+      corona.addColorStop(0.64, `rgba(${cr}, ${cg}, ${cb}, 0.08)`);
+      corona.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
       ctx.fillStyle = corona;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 4.8, 0, Math.PI * 2);
+      ctx.arc(0, 0, coronaR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Dynamic Total-Eclipse Coronal Streamers radiating outward
-      for (let s = 0; s < 10; s++) {
-        const ang = (s / 10) * Math.PI * 2 + t * 0.025 + Math.sin(s * 1.9) * 0.25;
-        const len = r * (2.1 + 1.15 * Math.sin(t * 0.7 + s * 2.3));
-        const wid = r * (0.28 + 0.12 * Math.cos(t * 0.9 + s));
+      // Exotic Star Class Signatures (Red Supergiant dust shell / Pulsar lighthouse / Blue Hypergiant UV wind)
+      if (isSupergiant) {
+        // Billowing asymmetrical dusty ruby-ember circumstellar mass-loss plumes
+        for (let p = 0; p < 5; p++) {
+          const pa = (p / 5) * Math.PI * 2 + t * 0.03 + p * 0.7;
+          const dist = r * (0.45 + 0.16 * Math.sin(t * 0.4 + p * 1.9));
+          const pr = r * (1.35 + 0.28 * Math.cos(t * 0.5 + p * 2.1));
+          const px = Math.cos(pa) * dist;
+          const py = Math.sin(pa) * dist;
+          const pg = ctx.createRadialGradient(px, py, r * 0.1, px, py, pr);
+          pg.addColorStop(0, 'rgba(255, 118, 52, 0.26)');
+          pg.addColorStop(0.55, 'rgba(198, 48, 22, 0.11)');
+          pg.addColorStop(1, 'rgba(120, 18, 10, 0)');
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (isPulsar) {
+        // Sweeping Relativistic Pulsar Lighthouse Beams + Synchrotron Torus
+        ctx.save();
+        ctx.rotate(t * (star.id === 'm1' ? 6.8 : 3.8));
+        const beamL = r * 7.5;
+        const beamG = ctx.createLinearGradient(-beamL, 0, beamL, 0);
+        beamG.addColorStop(0, 'rgba(90, 215, 255, 0)');
+        beamG.addColorStop(0.32, 'rgba(110, 225, 255, 0.35)');
+        beamG.addColorStop(0.48, 'rgba(225, 250, 255, 0.88)');
+        beamG.addColorStop(0.5, 'rgba(255, 255, 255, 1)');
+        beamG.addColorStop(0.52, 'rgba(225, 250, 255, 0.88)');
+        beamG.addColorStop(0.68, 'rgba(110, 225, 255, 0.35)');
+        beamG.addColorStop(1, 'rgba(90, 215, 255, 0)');
+        ctx.fillStyle = beamG;
+        ctx.beginPath();
+        ctx.moveTo(-beamL, -r * 0.95);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(beamL, -r * 0.95);
+        ctx.lineTo(beamL, r * 0.95);
+        ctx.lineTo(0, 0);
+        ctx.lineTo(-beamL, r * 0.95);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Equatorial relativistic wind torus
+        ctx.save();
+        ctx.rotate(-0.35);
+        ctx.strokeStyle = 'rgba(125, 220, 255, 0.36)';
+        ctx.lineWidth = Math.max(2, r * 0.14);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 2.4, r * 0.62, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (isHypergiant) {
+        // Intense UV-Sapphire Radiation Bow Halo
+        const uv = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 3.1);
+        uv.addColorStop(0, 'rgba(180, 232, 255, 0.42)');
+        uv.addColorStop(0.42, 'rgba(72, 168, 255, 0.22)');
+        uv.addColorStop(0.82, 'rgba(110, 195, 255, 0.08)');
+        uv.addColorStop(1, 'rgba(60, 140, 255, 0)');
+        ctx.fillStyle = uv;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 3.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2) Dynamic Total-Eclipse Coronal Streamers (12 softly breathing radial plumes)
+      for (let s = 0; s < 12; s++) {
+        const ang = (s / 12) * Math.PI * 2 + t * 0.022 + Math.sin(s * 2.1) * 0.24;
+        const len = r * (2.25 + 1.25 * Math.sin(t * 0.65 + s * 2.3));
+        const wid = r * (0.24 + 0.11 * Math.cos(t * 0.85 + s * 1.4));
         ctx.save();
         ctx.rotate(ang);
-        const stGrad = ctx.createLinearGradient(r * 0.8, 0, len, 0);
-        stGrad.addColorStop(0, col + '52');
-        stGrad.addColorStop(0.5, col + '1c');
-        stGrad.addColorStop(1, col + '00');
+        const stGrad = ctx.createLinearGradient(r * 0.82, 0, len, 0);
+        stGrad.addColorStop(0, `rgba(${Math.min(255, cr + 40)}, ${Math.min(255, cg + 35)}, ${Math.min(255, cb + 25)}, 0.42)`);
+        stGrad.addColorStop(0.45, `rgba(${cr}, ${cg}, ${cb}, 0.14)`);
+        stGrad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
         ctx.fillStyle = stGrad;
         ctx.beginPath();
-        ctx.moveTo(r * 0.85, -wid * 0.5);
-        ctx.quadraticCurveTo(len * 0.55, -wid * 0.2, len, 0);
-        ctx.quadraticCurveTo(len * 0.55, wid * 0.2, r * 0.85, wid * 0.5);
+        ctx.moveTo(r * 0.85, -wid * 0.52);
+        ctx.quadraticCurveTo(len * 0.52, -wid * 0.18, len, 0);
+        ctx.quadraticCurveTo(len * 0.52, wid * 0.18, r * 0.85, wid * 0.52);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
 
-      // 2) Magnetic Solar Prominence Loops arching from the chromosphere
-      for (let i = 0; i < 6; i++) {
-        const baseAng = (i / 6) * Math.PI * 2 + t * (0.05 + (i % 2) * 0.025);
-        const pulse = 0.75 + 0.25 * Math.sin(t * 1.5 + i * 2.1);
-        const loopH = r * (0.26 + 0.24 * pulse);
-        const a1 = baseAng - 0.17, a2 = baseAng + 0.17;
-        ctx.strokeStyle = col + '88';
-        ctx.lineWidth = Math.max(1.2, r * 0.06);
+      // 3) Live Animated Solar Wind Particles streaming outward along gentle Parker spirals
+      for (let w = 0; w < 26; w++) {
+        const life = ((t * (0.22 + (w % 5) * 0.045) + w * 0.173) % 1);
+        const baseA = (w * 2.39996) + life * 0.28; // golden-angle distribution + subtle spiral twist
+        const dist = r * (1.02 + Math.pow(life, 1.35) * 3.1);
+        const px = Math.cos(baseA) * dist;
+        const py = Math.sin(baseA) * dist;
+        const alpha = Math.sin(life * Math.PI) * 0.68;
+        const psz = Math.max(0.9, (1 - life * 0.55) * Math.min(2.6, r * 0.045));
+        ctx.fillStyle = life < 0.35
+          ? `rgba(255, 252, 240, ${alpha.toFixed(3)})`
+          : `rgba(${Math.min(255, cr + 30)}, ${Math.min(255, cg + 25)}, ${Math.min(255, cb + 20)}, ${(alpha * 0.82).toFixed(3)})`;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a1) * r * 0.95, Math.sin(a1) * r * 0.95);
-        ctx.quadraticCurveTo(Math.cos(baseAng) * (r + loopH), Math.sin(baseAng) * (r + loopH), Math.cos(a2) * r * 0.95, Math.sin(a2) * r * 0.95);
-        ctx.stroke();
+        ctx.arc(px, py, psz, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // 3) 6-Point JWST-Style Hexagonal Optical Diffraction Spikes + Anamorphic Streak
+      // 4) Erupting Magnetic Solar Prominence Arches + Traveling Plasma Knots
+      for (let i = 0; i < 7; i++) {
+        const baseAng = (i / 7) * Math.PI * 2 + t * (0.038 + (i % 2) * 0.022) + i * 0.4;
+        const pulse = 0.70 + 0.30 * Math.sin(t * 1.45 + i * 2.1);
+        const loopH = r * ((isSupergiant ? 0.34 : 0.24) + 0.26 * pulse);
+        const span = 0.15 + (i % 3) * 0.035;
+        const a1 = baseAng - span, a2 = baseAng + span;
+        const x1 = Math.cos(a1) * r * 0.96, y1 = Math.sin(a1) * r * 0.96;
+        const cxL = Math.cos(baseAng) * (r + loopH), cyL = Math.sin(baseAng) * (r + loopH);
+        const x2 = Math.cos(a2) * r * 0.96, y2 = Math.sin(a2) * r * 0.96;
+
+        // Soft outer magnetic plasma glow
+        ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${(0.28 + 0.22 * pulse).toFixed(3)})`;
+        ctx.lineWidth = Math.max(2.4, r * 0.11);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cxL, cyL, x2, y2);
+        ctx.stroke();
+
+        // Crisp hot inner magnetic filament
+        ctx.strokeStyle = `rgba(255, 248, 230, ${(0.50 + 0.28 * pulse).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, r * 0.036);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cxL, cyL, x2, y2);
+        ctx.stroke();
+
+        // Glowing plasma knot traveling along the magnetic arch
+        const u = ((t * (0.38 + (i % 3) * 0.12) + i * 0.31) % 1);
+        const omt = 1 - u;
+        const kx = omt * omt * x1 + 2 * omt * u * cxL + u * u * x2;
+        const ky = omt * omt * y1 + 2 * omt * u * cyL + u * u * y2;
+        ctx.fillStyle = 'rgba(255, 255, 245, 0.85)';
+        ctx.beginPath();
+        ctx.arc(kx, ky, Math.max(1.3, r * 0.045 * Math.sin(u * Math.PI)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 5) Dual-Layer Counter-Drifting Boiling 3D Photosphere Clipped inside Star Sphere!
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Base rotating domain-warped photosphere
+      const spinShift = ((t * 0.028) % 1) * (r * 4);
+      ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
+      ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
+
+      // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.44;
+      const counterShift = (((-t * 0.019) % 1) + 1) % 1 * (r * 4);
+      const yWave = Math.sin(t * 0.35) * r * 0.06;
+      ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
+      ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
+      ctx.restore();
+
+      // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich thermal limb)
+      const limbR = Math.round(cr * 0.36);
+      const limbG = Math.round(cg * 0.16);
+      const limbB = Math.round(cb * 0.08);
+      const limb = ctx.createRadialGradient(-r * 0.14, -r * 0.14, r * 0.05, 0, 0, r);
+      limb.addColorStop(0, 'rgba(255, 255, 252, 0.52)');
+      limb.addColorStop(0.32, 'rgba(255, 252, 240, 0.18)');
+      limb.addColorStop(0.64, 'rgba(255, 240, 210, 0.00)');
+      limb.addColorStop(0.86, `rgba(${limbR}, ${limbG}, ${limbB}, 0.34)`);
+      limb.addColorStop(1, `rgba(${Math.round(limbR * 0.55)}, ${Math.round(limbG * 0.4)}, ${Math.round(limbB * 0.4)}, 0.72)`);
+      ctx.fillStyle = limb;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+
+      // Hot inner chromosphere edge rim glow (simulates optically thin limb brightening)
+      ctx.strokeStyle = `rgba(${Math.min(255, cr + 75)}, ${Math.min(255, cg + 70)}, ${Math.min(255, cb + 60)}, 0.75)`;
+      ctx.lineWidth = Math.max(1.8, r * 0.065);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.985, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 6) Foreground Optical Sensor Overlays: JWST 6-Point Chromatic Diffraction Spikes + Anamorphic Flare + Ghost Bokeh
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Delicate chromospheric spicule rim bloom
+      const rimGlow = ctx.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 1.18);
+      rimGlow.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      rimGlow.addColorStop(0.48, `rgba(${Math.min(255, cr + 60)}, ${Math.min(255, cg + 55)}, ${Math.min(255, cb + 45)}, 0.58)`);
+      rimGlow.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+      ctx.fillStyle = rimGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 6-Point Hexagonal JWST Optical Diffraction Spikes (bleeding gracefully over the limb)
       const spikeAngles = [0, Math.PI / 3, (2 * Math.PI) / 3];
       spikeAngles.forEach((sa, idx) => {
         ctx.save();
         ctx.rotate(sa);
-        const sLen = idx === 0 ? Math.min(W * 0.44, r * 8.0) : Math.min(W * 0.26, r * 4.6);
+        const sLen = idx === 0 ? Math.min(W * 0.46, r * 7.8) : Math.min(W * 0.28, r * 4.5);
+        const thick = Math.max(1.2, r * (idx === 0 ? 0.044 : 0.025));
         const sGrad = ctx.createLinearGradient(-sLen, 0, sLen, 0);
-        sGrad.addColorStop(0, col + '00');
-        sGrad.addColorStop(0.36, col + (idx === 0 ? '2a' : '1c'));
-        sGrad.addColorStop(0.48, '#ffffffbb');
-        sGrad.addColorStop(0.5, '#ffffffee');
-        sGrad.addColorStop(0.52, '#ffffffbb');
-        sGrad.addColorStop(0.64, col + (idx === 0 ? '2a' : '1c'));
-        sGrad.addColorStop(1, col + '00');
+        sGrad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+        sGrad.addColorStop(0.28, idx === 0 ? 'rgba(110, 205, 255, 0.14)' : `rgba(${cr}, ${cg}, ${cb}, 0.10)`);
+        sGrad.addColorStop(0.45, `rgba(${Math.min(255, cr + 50)}, ${Math.min(255, cg + 45)}, ${Math.min(255, cb + 40)}, 0.58)`);
+        sGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.88)');
+        sGrad.addColorStop(0.55, `rgba(${Math.min(255, cr + 50)}, ${Math.min(255, cg + 45)}, ${Math.min(255, cb + 40)}, 0.58)`);
+        sGrad.addColorStop(0.72, idx === 0 ? 'rgba(255, 205, 130, 0.14)' : `rgba(${cr}, ${cg}, ${cb}, 0.10)`);
+        sGrad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
         ctx.fillStyle = sGrad;
-        const thick = Math.max(1.1, r * (idx === 0 ? 0.048 : 0.028));
-        ctx.fillRect(-sLen, -thick, sLen * 2, thick * 2);
+        ctx.beginPath();
+        ctx.moveTo(-sLen, 0);
+        ctx.quadraticCurveTo(0, -thick, sLen, 0);
+        ctx.quadraticCurveTo(0, thick, -sLen, 0);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       });
 
-      // Subtle Optical Ghost Flare Rings
+      // Soft cinematic anamorphic horizontal lens glare
+      const anaW = Math.min(W * 0.52, r * 8.6);
+      const anaH = Math.max(2.5, r * 0.11);
+      const anaGrad = ctx.createLinearGradient(-anaW, 0, anaW, 0);
+      anaGrad.addColorStop(0, 'rgba(95, 185, 255, 0)');
+      anaGrad.addColorStop(0.35, 'rgba(115, 205, 255, 0.08)');
+      anaGrad.addColorStop(0.5, `rgba(${Math.min(255, cr + 65)}, ${Math.min(255, cg + 60)}, ${Math.min(255, cb + 55)}, 0.22)`);
+      anaGrad.addColorStop(0.65, 'rgba(115, 205, 255, 0.08)');
+      anaGrad.addColorStop(1, 'rgba(95, 185, 255, 0)');
+      ctx.fillStyle = anaGrad;
+      ctx.fillRect(-anaW, -anaH, anaW * 2, anaH * 2);
+
+      // Subtle Optical Ghost Flare Bokeh Rings (opposite viewport center)
       const dxC = cx - proj.x, dyC = cy - proj.y;
-      if (Math.hypot(dxC, dyC) > 20) {
-        [0.45, 0.85, 1.35].forEach((k, idx) => {
-          const gr = r * (0.28 + idx * 0.16);
-          ctx.strokeStyle = idx === 1 ? 'rgba(130, 210, 255, 0.13)' : col + '1a';
-          ctx.lineWidth = 1.2;
+      if (Math.hypot(dxC, dyC) > 18) {
+        [0.42, 0.86, 1.38].forEach((k, idx) => {
+          const gr = r * (0.24 + idx * 0.15);
+          ctx.strokeStyle = idx === 1 ? 'rgba(120, 210, 255, 0.15)' : `rgba(${cr}, ${cg}, ${cb}, 0.12)`;
+          ctx.lineWidth = 1.25;
           ctx.beginPath();
           ctx.arc(dxC * k, dyC * k, gr, 0, Math.PI * 2);
           ctx.stroke();
         });
       }
       ctx.restore();
-
-      // 4) Rotating Seamless Procedural Boiling Plasma Texture clipped inside Star Sphere!
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.clip();
-
-      const spinShift = ((t * 0.032) % 1) * (r * 4);
-      ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
-      ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
-
-      // Realistic Spherical Limb Darkening + Blazing Hot Core
-      const limb = ctx.createRadialGradient(-r * 0.12, -r * 0.12, r * 0.06, 0, 0, r);
-      limb.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-      limb.addColorStop(0.52, 'rgba(255, 250, 235, 0.05)');
-      limb.addColorStop(0.84, 'rgba(20, 8, 2, 0.24)');
-      limb.addColorStop(1, 'rgba(10, 4, 1, 0.56)');
-      ctx.fillStyle = limb;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
-      ctx.restore();
-
-      // Crisp luminous chromosphere rim edge
-      ctx.strokeStyle = col + 'cc';
-      ctx.lineWidth = Math.max(1.0, r * 0.04);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.stroke();
 
       ctx.restore();
     }
@@ -4019,19 +4370,34 @@
         return;
       }
 
-      const hudColor = 'rgba(175, 212, 245, 0.32)';
-      const hudAccent = 'rgba(232, 184, 109, 0.62)';
+      const hudColor = 'rgba(175, 212, 245, 0.28)';
+      const hudAccent = 'rgba(233, 190, 120, 0.68)';
 
-      // 2) Ultra-Minimal Central Optical Reticle (fades softly when zoomed into planets)
-      ctx.strokeStyle = 'rgba(185, 218, 248, 0.22)';
-      ctx.lineWidth = 1;
-      const rGap = 14, rLen = 7;
-      ctx.beginPath();
-      ctx.moveTo(cx - rGap - rLen, cy); ctx.lineTo(cx - rGap, cy);
-      ctx.moveTo(cx + rGap, cy); ctx.lineTo(cx + rGap + rLen, cy);
-      ctx.moveTo(cx, cy - rGap - rLen); ctx.lineTo(cx, cy - rGap);
-      ctx.moveTo(cx, cy + rGap); ctx.lineTo(cx, cy + rGap + rLen);
-      ctx.stroke();
+      // 2) Ultra-Minimal Central Optical Reticle (auto-fades during star close-up so photosphere shines unobstructed)
+      if (!(state.focusedObj && state.focusedObj.cat === 'star' && state.logScale < -1.5)) {
+        ctx.strokeStyle = 'rgba(185, 218, 248, 0.18)';
+        ctx.lineWidth = 1;
+        const rGap = 15, rLen = 7;
+        ctx.beginPath();
+        ctx.moveTo(cx - rGap - rLen, cy); ctx.lineTo(cx - rGap, cy);
+        ctx.moveTo(cx + rGap, cy); ctx.lineTo(cx + rGap + rLen, cy);
+        ctx.moveTo(cx, cy - rGap - rLen); ctx.lineTo(cx, cy - rGap);
+        ctx.moveTo(cx, cy + rGap); ctx.lineTo(cx, cy + rGap + rLen);
+        ctx.stroke();
+      }
+
+      // 2B) Subtle Curved Panoramic Spacecraft Viewport Optical Rim Arcs
+      if (W >= 600) {
+        const domeR = Math.min(W, H) * 0.44;
+        ctx.strokeStyle = 'rgba(165, 208, 245, 0.085)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, domeR, -0.34, 0.34);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx, cy, domeR, Math.PI - 0.34, Math.PI + 0.34);
+        ctx.stroke();
+      }
 
       // 3) Top-Center Sliding Spherical Heading Azimuth Tape (when viewport wide enough & not in warp)
       if (W >= 540 && !state.warp.active) {
@@ -4225,13 +4591,16 @@
         const bz = semiMinor * Math.sin(E);
         const bp = projectRel(rx + bx, ry, rz + bz, basis, camDist, focal, cx, cy);
         if (bp) {
-          const sp = getGlowSprite(b.color);
-          const sr = b.size * 2.2;
+          const sp = getHDRStarSprite(b.color);
+          const sr = b.size * 4.2;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
           ctx.drawImage(sp, bp.x - sr, bp.y - sr, sr * 2, sr * 2);
+          ctx.restore();
           if (state.showLabels) {
             ctx.font = '11px system-ui, sans-serif';
             ctx.fillStyle = '#f5d293';
-            ctx.fillText(`${b.name} (${b.periodYr < 1 ? (b.periodYr * 365.25).toFixed(1) + '일' : b.periodYr + '년'})`, bp.x + sr * 0.7, bp.y + 3);
+            ctx.fillText(`${b.name} (${b.periodYr < 1 ? (b.periodYr * 365.25).toFixed(1) + '일' : b.periodYr + '년'})`, bp.x + sr * 0.45, bp.y + 3);
           }
         }
       }
@@ -4765,7 +5134,7 @@
 
     let starDetailExpanded = true;
 
-    function updateInspector(obj) {
+    function updateInspector(obj, keepClosed = false) {
       if (!obj) return;
       const solPos = getDynamicPos(CATALOG_MAP.get('sol'), state.simYears);
       const objPos = getDynamicPos(obj, state.simYears);
@@ -4774,7 +5143,14 @@
 
       const dotEl = document.getElementById('insp-dot');
       dotEl.style.backgroundColor = obj.color;
-      dotEl.style.boxShadow = `0 0 8px ${obj.color}`;
+      dotEl.style.boxShadow = `0 0 10px ${obj.color}`;
+      const pillDot = document.getElementById('btn-open-dot');
+      if (pillDot) {
+        pillDot.style.backgroundColor = obj.color;
+        pillDot.style.boxShadow = `0 0 8px ${obj.color}`;
+      }
+      const pillLabel = document.getElementById('btn-open-label');
+      if (pillLabel) pillLabel.textContent = `${obj.kr} · 상세정보`;
       document.getElementById('insp-name').textContent = obj.kr;
       document.getElementById('insp-en').textContent = obj.en;
       document.getElementById('insp-code').textContent = obj.code;
@@ -4868,7 +5244,7 @@
       btnInterior.classList.toggle('hidden', obj.cat !== 'galaxy');
       btnSystem.classList.toggle('hidden', obj.cat !== 'star' && obj.id !== 'cygx1');
 
-      if (!state.inspectorOpen) {
+      if (!state.inspectorOpen && !keepClosed) {
         state.inspectorOpen = true;
         document.getElementById('inspector-card').classList.remove('hidden');
         document.getElementById('btn-open-inspector').classList.add('hidden');
@@ -5470,7 +5846,9 @@
     renderCatalogList();
     renderHistoryList();
     renderTourCards();
-    updateInspector(state.selectedObj);
+    document.getElementById('inspector-card').classList.toggle('hidden', !state.inspectorOpen);
+    document.getElementById('btn-open-inspector').classList.toggle('hidden', state.inspectorOpen);
+    updateInspector(state.selectedObj, !state.inspectorOpen);
     updateTopLocation();
     requestAnimationFrame(render);
   })();
