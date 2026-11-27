@@ -6,7 +6,7 @@
   <title>COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터</title>
   <meta name="description" content="태양계와 근접 항성부터 우리 은하, 안드로메다, 라니아케아 초은하단, JWST 최원거리 은하까지 알려진 모든 은하와 별을 3D로 항해하고 워프 이동할 수 있는 우주 시뮬레이터" />
   <meta property="og:title" content="COSMOS VOYAGER — 전 우주 은하·항성 3D 항법 시뮬레이터" />
-  <meta property="og:description" content="사실적인 이중 플라즈마 항성 셰이더, 광학 HDR 별빛, 실제 천체 역학, H-R 도표로 관측 가능한 우주 끝까지 탐험하세요." />
+  <meta property="og:description" content="행성 초근접 공전(지구 밤면 불빛·토성 고리 그림자), 모바일 자이로 시선, NASA 천체 음향, 상대론적 워프, 무인 우주 다큐멘터리로 우주 끝까지 탐험하세요." />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#010308" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23010308'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23e9be78'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='9' fill='none' stroke='%2388c8ff' stroke-width='2.5' transform='rotate(-22 32 32)'/%3E%3C/svg%3E" />
@@ -186,13 +186,15 @@
         <!-- Right: Single Unified Optical Instrument Capsule -->
         <div class="pointer-events-auto panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden shrink-0 sm:order-3">
           <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hidden sm:inline-flex hud-btn">탐사선</button>
-          <button id="btn-toggle-audio" title="우주 앰비언트 사운드 및 워프 음향" class="hud-btn">음향</button>
+          <button id="btn-toggle-gyro" title="모바일 자이로스코프 창문 시선 연동" class="hud-btn">자이로</button>
+          <button id="btn-toggle-audio" title="천체별 우주 음향 (NASA 소니피케이션)" class="hud-btn">음향</button>
           <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden md:inline-flex hud-btn">라벨</button>
           <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden md:inline-flex hud-btn">궤적</button>
           <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
           <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
-          <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hud-btn text-[var(--foreground)]">몰입</button>
-          <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--primary)] font-semibold">태양</button>
+          <button id="btn-toggle-zen" title="무인 우주 다큐멘터리 자동 비행 모드" class="hud-btn text-[var(--primary)] font-semibold">다큐</button>
+          <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hidden sm:inline-flex hud-btn text-[var(--foreground)]">몰입</button>
+          <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--foreground)]">태양</button>
         </div>
       </div>
 
@@ -219,6 +221,43 @@
       class="hidden fixed top-3 right-3 z-40 panel-glass border rounded-lg px-3.5 py-2 text-xs font-medium text-[var(--foreground)] shadow-lg hover:opacity-90 transition">
       UI 표시
     </button>
+
+    <!-- Floating Planetary Close-Orbit Status Pill -->
+    <div id="planet-orbit-bar"
+      class="hidden fixed top-[92px] sm:top-16 left-1/2 -translate-x-1/2 z-20 panel-glass visor-brackets border rounded-full px-3.5 py-1.5 shadow-xl flex items-center gap-2.5 text-xs">
+      <span id="planet-orbit-dot" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+      <span id="planet-orbit-name" class="font-medium text-[var(--foreground)] whitespace-nowrap">지구 근접 궤도</span>
+      <button id="btn-exit-planet" type="button"
+        class="px-2 py-0.5 rounded-full border border-[var(--border)] text-[11px] text-[var(--primary)] hover:bg-[var(--foreground)]/10 transition whitespace-nowrap">
+        ← 항성계
+      </button>
+    </div>
+
+    <!-- Autonomous Space Documentary (Zen Mode) Cinema Subtitle Overlay -->
+    <div id="zen-hud" class="hidden pointer-events-none fixed inset-0 z-40 flex flex-col justify-between p-3 sm:p-5 safe-top safe-bottom">
+      <div class="flex items-center justify-between gap-2">
+        <div class="panel-glass border rounded-full px-3 py-1 text-[10px] font-mono tracking-[0.2em] uppercase text-[var(--primary)] flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)] warp-pulse"></span>
+          <span>COSMOS DOCUMENTARY</span>
+          <span id="zen-step-label" class="text-[var(--muted-foreground)]">1 / 10</span>
+        </div>
+        <div class="pointer-events-auto panel-glass border rounded-full flex items-center divide-x divide-[var(--border)]/70 overflow-hidden">
+          <button id="btn-zen-audio" type="button" class="px-3 py-1.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">음향</button>
+          <button id="btn-zen-next" type="button" class="px-3 py-1.5 text-[11px] text-[var(--primary)] font-medium hover:bg-[var(--foreground)]/10 transition">다음 →</button>
+          <button id="btn-zen-exit" type="button" class="px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:bg-[var(--foreground)]/10 transition">종료 ✕</button>
+        </div>
+      </div>
+
+      <div class="mx-auto max-w-2xl text-center px-4 py-3 rounded-xl bg-gradient-to-t from-black/75 via-black/45 to-transparent backdrop-blur-sm">
+        <div id="zen-title" class="text-xs sm:text-sm font-semibold tracking-wide text-[var(--primary)]">태양 — 살아 숨 쉬는 모항성</div>
+        <p id="zen-subtitle" class="text-xs sm:text-sm text-[var(--foreground)]/95 leading-relaxed mt-1"></p>
+      </div>
+    </div>
+
+    <!-- Subtle Sensor / Status Toast -->
+    <div id="gyro-toast"
+      class="hidden pointer-events-none fixed top-[94px] sm:top-16 left-1/2 -translate-x-1/2 z-50 panel-glass border rounded-full px-4 py-1.5 text-xs text-[var(--foreground)] shadow-xl whitespace-nowrap">
+    </div>
 
     <!-- Left Collapsible Catalog & Tour Sidebar -->
     <aside id="sidebar-panel"
@@ -2040,7 +2079,7 @@
     function getPlanetTexture(starId, pl) {
       const key = `${starId}-${pl.name}`;
       if (PLANET_TEX_CACHE.has(key)) return PLANET_TEX_CACHE.get(key);
-      const w = 128, h = 64;
+      const w = 256, h = 128;
       const off = document.createElement('canvas');
       off.width = w; off.height = h;
       const octx = off.getContext('2d');
@@ -2065,7 +2104,7 @@
 
           if (isEarth) {
             const cont = fbmWrapX(u, v, 4, 3, 4, seed);
-            const cloud = fbmWrapX(u + 0.17, v, 6, 4, 3, seed + 303);
+            const cloud = fbmWrapX(u + 0.17, v, 7, 5, 3, seed + 303);
             if (lat > 0.84 - cont * 0.12) {
               // Polar ice caps
               r = 232; g = 242; b = 250;
@@ -2073,50 +2112,51 @@
               // Continents (emerald forests -> warm ochre deserts -> alpine peaks)
               const elev = (cont - 0.51) / 0.49;
               const arid = Math.max(0, 1 - Math.abs(lat - 0.32) * 3.5);
-              r = 58 + arid * 128 + elev * 85;
-              g = 126 + arid * 38 + elev * 42;
-              b = 62 + arid * 18 + elev * 32;
+              r = 52 + arid * 130 + elev * 86;
+              g = 122 + arid * 40 + elev * 44;
+              b = 58 + arid * 18 + elev * 32;
             } else {
               // Deep sapphire ocean to shallow turquoise shelves
               const shallow = Math.pow(Math.max(0, cont / 0.51), 3);
-              r = 16 + shallow * 38;
-              g = 52 + shallow * 95;
-              b = 128 + shallow * 82;
+              r = 12 + shallow * 36;
+              g = 46 + shallow * 98;
+              b = 122 + shallow * 88;
             }
             // Swirling white cloud wisps
             if (cloud > 0.57) {
-              const ca = Math.min(0.82, (cloud - 0.57) * 2.6);
-              r = r * (1 - ca) + 245 * ca;
-              g = g * (1 - ca) + 248 * ca;
+              const ca = Math.min(0.84, (cloud - 0.57) * 2.65);
+              r = r * (1 - ca) + 246 * ca;
+              g = g * (1 - ca) + 249 * ca;
               b = b * (1 - ca) + 255 * ca;
             }
           } else if (isJupiter || isSaturn) {
-            const turb = fbmWrapX(u, v, 6, 8, 3, seed) * 0.08;
-            const band = Math.sin((v + turb) * Math.PI * (isJupiter ? 11 : 8));
-            const fine = fbmWrapX(u, v, 14, 16, 2, seed + 211);
+            const turb = fbmWrapX(u, v, 7, 9, 3, seed) * 0.075;
+            const band = Math.sin((v + turb) * Math.PI * (isJupiter ? 12 : 9));
+            const fine = fbmWrapX(u, v, 16, 18, 2, seed + 211);
             if (isJupiter) {
               const mix = band * 0.5 + 0.5;
-              r = 162 + mix * 74 + (fine - 0.5) * 26;
-              g = 114 + mix * 88 + (fine - 0.5) * 22;
-              b = 76 + mix * 84 + (fine - 0.5) * 18;
-              // Great Red Spot vortex
+              r = 160 + mix * 76 + (fine - 0.5) * 28;
+              g = 112 + mix * 90 + (fine - 0.5) * 22;
+              b = 74 + mix * 86 + (fine - 0.5) * 18;
+              // Vivid swirling Great Red Spot anticyclone
               const gx = ((u - 0.38 + 1) % 1) - 0.5;
               const gy = v - 0.64;
-              const grs = (gx * gx) / (0.0055) + (gy * gy) / (0.0022);
+              const grs = (gx * gx) / 0.0052 + (gy * gy) / 0.0020;
               if (grs < 1) {
-                const a = Math.pow(1 - grs, 0.7);
-                r = r * (1 - a) + 212 * a;
-                g = g * (1 - a) + 92 * a;
-                b = b * (1 - a) + 58 * a;
+                const a = Math.pow(1 - grs, 0.65);
+                const ring = Math.sin(grs * Math.PI * 3) * 16;
+                r = r * (1 - a) + (218 + ring) * a;
+                g = g * (1 - a) + (86 + ring * 0.5) * a;
+                b = b * (1 - a) + 52 * a;
               }
             } else {
               const mix = band * 0.5 + 0.5;
-              r = 192 + mix * 45 + (fine - 0.5) * 14;
+              r = 192 + mix * 46 + (fine - 0.5) * 14;
               g = 172 + mix * 46 + (fine - 0.5) * 14;
               b = 126 + mix * 42 + (fine - 0.5) * 12;
             }
           } else if (isMars) {
-            const n = fbmWrapX(u, v, 5, 4, 4, seed);
+            const n = fbmWrapX(u, v, 6, 5, 4, seed);
             if (lat > 0.87) { r = 238; g = 235; b = 230; }
             else {
               r = 148 + n * 88;
@@ -2124,12 +2164,12 @@
               b = 42 + n * 34;
             }
           } else if (isVenus) {
-            const swirl = fbmWrapX(u + Math.sin(v * 6) * 0.08, v, 5, 5, 3, seed);
+            const swirl = fbmWrapX(u + Math.sin(v * 6) * 0.08, v, 6, 6, 3, seed);
             r = 205 + swirl * 42;
             g = 172 + swirl * 46;
             b = 108 + swirl * 44;
           } else if (isIce) {
-            const n = fbmWrapX(u, v, 5, 6, 3, seed);
+            const n = fbmWrapX(u, v, 6, 6, 3, seed);
             const band = Math.sin(v * Math.PI * 5) * 0.12;
             r = Math.min(255, br * (0.85 + n * 0.25 + band));
             g = Math.min(255, bg * (0.88 + n * 0.22 + band));
@@ -2137,7 +2177,7 @@
           } else {
             // Rocky cratered regolith (Mercury, Pluto, rocky exoplanets)
             const n = fbmWrapX(u, v, 6, 5, 4, seed);
-            const cr = fbmWrapX(u, v, 16, 12, 2, seed + 707);
+            const cr = fbmWrapX(u, v, 18, 14, 2, seed + 707);
             const craterDip = cr < 0.26 ? 0.72 : 1.0;
             const lum = (0.68 + n * 0.52) * craterDip;
             r = Math.min(255, br * lum);
@@ -2154,6 +2194,48 @@
       }
       octx.putImageData(img, 0, 0);
       PLANET_TEX_CACHE.set(key, off);
+      return off;
+    }
+
+    // 2B) Earth Night-Side Metropolitan City Lights Map (aligned to continents & coastlines!)
+    const EARTH_NIGHT_CACHE = new Map();
+    function getEarthNightTexture(starId, pl) {
+      const key = `${starId}-${pl.name}`;
+      if (EARTH_NIGHT_CACHE.has(key)) return EARTH_NIGHT_CACHE.get(key);
+      const w = 256, h = 128;
+      const off = document.createElement('canvas');
+      off.width = w; off.height = h;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(w, h);
+      const data = img.data;
+      const seed = hashString('ptex-' + key) % 10000;
+
+      for (let y = 0; y < h; y++) {
+        const v = y / h;
+        const lat = Math.abs(v - 0.5) * 2;
+        if (lat > 0.72) continue; // Cities concentrate in temperate/subtropical bands
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          const cont = fbmWrapX(u, v, 4, 3, 4, seed);
+          if (cont > 0.515 && cont < 0.76) {
+            // Coastal bias + dense glowing urban clusters
+            const coastal = 1 - Math.abs(cont - 0.55) / 0.22;
+            const cluster = fbmWrapX(u, v, 26, 16, 2, seed + 881);
+            const spark = fbmWrapX(u, v, 58, 36, 1, seed + 1423);
+            const city = Math.max(0, cluster - 0.55) * 3.4 * Math.max(0.2, coastal);
+            const intensity = Math.min(1, city * (0.55 + spark * 0.9));
+            if (intensity > 0.14) {
+              const idx = (y * w + x) * 4;
+              data[idx] = 255;
+              data[idx + 1] = Math.round(188 + intensity * 48);
+              data[idx + 2] = Math.round(92 + intensity * 68);
+              data[idx + 3] = Math.round(Math.min(1, intensity * 1.25) * 245);
+            }
+          }
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      EARTH_NIGHT_CACHE.set(key, off);
       return off;
     }
 
@@ -2621,11 +2703,31 @@
       }
     }
 
-    // Procedural Deep-Space Web Audio Synthesizer (100% self-contained, zero external files)
+    // 3D Volumetric Nebula / Galactic Gas Fly-Through Layers (depth-coupled parallax!)
+    const NEBULA_FLY_CLOUDS = [];
+    {
+      const rng = mulberry32(99241);
+      for (let i = 0; i < 24; i++) {
+        NEBULA_FLY_CLOUDS.push({
+          x: (rng() - 0.5) * 2.2,
+          y: (rng() - 0.5) * 2.2,
+          z: (rng() - 0.5) * 2.0,
+          radius: 110 + rng() * 170,
+          rot: rng() * Math.PI * 2,
+          tintIdx: i % 3
+        });
+      }
+    }
+
+    // Procedural NASA-Sonification Deep-Space Web Audio Engine (Solar, Pulsar, Black Hole, Nebula, Planet & Warp)
     const SpaceAudio = {
       ctx: null,
       master: null,
-      droneGain: null,
+      droneFilter: null,
+      bhGain: null,
+      nebulaGain: null,
+      solarGain: null,
+      lastPulsarTick: 0,
       enabled: false,
       init() {
         if (this.ctx) return;
@@ -2636,41 +2738,128 @@
         this.master.gain.value = 0.0;
         this.master.connect(this.ctx.destination);
 
-        // Deep cosmic harmonic sub-drone (C1 + G1 + D2 soft filtered pads)
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 180;
-        filter.connect(this.master);
+        // 1) Base Cosmic Harmonic Pad (C1 + G1 + D2 + A2)
+        this.droneFilter = this.ctx.createBiquadFilter();
+        this.droneFilter.type = 'lowpass';
+        this.droneFilter.frequency.value = 210;
+        this.droneFilter.connect(this.master);
 
-        const freqs = [48.99, 73.42, 98.0, 146.83];
-        freqs.forEach((f, idx) => {
+        [48.99, 73.42, 98.0, 146.83].forEach((f, idx) => {
           const osc = this.ctx.createOscillator();
           const g = this.ctx.createGain();
           osc.type = idx < 2 ? 'sine' : 'triangle';
           osc.frequency.value = f;
-          g.gain.value = idx === 0 ? 0.22 : idx === 1 ? 0.12 : 0.04;
-          // Gentle LFO breathing modulation
+          g.gain.value = idx === 0 ? 0.18 : idx === 1 ? 0.10 : 0.035;
           const lfo = this.ctx.createOscillator();
           const lfoG = this.ctx.createGain();
-          lfo.frequency.value = 0.06 + idx * 0.025;
+          lfo.frequency.value = 0.05 + idx * 0.022;
           lfoG.gain.value = f * 0.008;
           lfo.connect(lfoG);
           lfoG.connect(osc.frequency);
           osc.connect(g);
-          g.connect(filter);
+          g.connect(this.droneFilter);
           osc.start();
           lfo.start();
         });
+
+        // 2) Black Hole Abyssal Sub-Bass Resonance Layer (34 Hz + detuned 51.3 Hz beating)
+        this.bhGain = this.ctx.createGain();
+        this.bhGain.gain.value = 0.0;
+        this.bhGain.connect(this.master);
+        [34.0, 51.3].forEach((f, idx) => {
+          const o = this.ctx.createOscillator();
+          o.type = idx === 0 ? 'sine' : 'triangle';
+          o.frequency.value = f;
+          const g = this.ctx.createGain();
+          g.gain.value = idx === 0 ? 0.34 : 0.09;
+          o.connect(g);
+          g.connect(this.bhGain);
+          o.start();
+        });
+
+        // 3) Solar Plasma Acoustic Hum (SOHO/SDO-inspired warm convective chord)
+        this.solarGain = this.ctx.createGain();
+        this.solarGain.gain.value = 0.0;
+        const solFilt = this.ctx.createBiquadFilter();
+        solFilt.type = 'bandpass';
+        solFilt.frequency.value = 128;
+        solFilt.Q.value = 1.8;
+        solFilt.connect(this.solarGain);
+        this.solarGain.connect(this.master);
+        [64.0, 96.5].forEach((f) => {
+          const o = this.ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.value = f;
+          const g = this.ctx.createGain();
+          g.gain.value = 0.08;
+          o.connect(g);
+          g.connect(solFilt);
+          o.start();
+        });
+
+        // 4) Ethereal Nebula / Planet-Orbit Crystalline Shimmer Choir
+        this.nebulaGain = this.ctx.createGain();
+        this.nebulaGain.gain.value = 0.0;
+        this.nebulaGain.connect(this.master);
+        [293.66, 440.0, 587.33].forEach((f, idx) => {
+          const o = this.ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = f;
+          const g = this.ctx.createGain();
+          g.gain.value = idx === 0 ? 0.032 : 0.018;
+          o.connect(g);
+          g.connect(this.nebulaGain);
+          o.start();
+        });
       },
-      toggle() {
+      toggle(forceState) {
         this.init();
         if (!this.ctx) return false;
         if (this.ctx.state === 'suspended') this.ctx.resume();
-        this.enabled = !this.enabled;
+        this.enabled = forceState !== undefined ? forceState : !this.enabled;
         const now = this.ctx.currentTime;
         this.master.gain.cancelScheduledValues(now);
-        this.master.gain.setTargetAtTime(this.enabled ? 0.26 : 0.0, now, 0.35);
+        this.master.gain.setTargetAtTime(this.enabled ? 0.28 : 0.0, now, 0.35);
         return this.enabled;
+      },
+      updateAmbience(focusedObj, logScale, warpIntensity, focusedPlanet, nowSec) {
+        if (!this.enabled || !this.ctx || !this.droneFilter) return;
+        const now = this.ctx.currentTime;
+        const isBH = focusedObj && focusedObj.cat === 'bh';
+        const isPulsar = focusedObj && (focusedObj.id === 'psr-b1919-21' || focusedObj.id === 'm1');
+        const isCloseStar = !focusedPlanet && focusedObj && focusedObj.cat === 'star' && logScale < -4.2;
+        const isNebOrPlanet = Boolean(focusedPlanet) || (focusedObj && (focusedObj.cat === 'nebula' || focusedObj.cat === 'galaxy'));
+
+        const targetCutoff = isBH ? 115 : isCloseStar ? 270 : isNebOrPlanet ? 360 : 210;
+        this.droneFilter.frequency.setTargetAtTime(targetCutoff + warpIntensity * 420, now, 0.35);
+        this.bhGain.gain.setTargetAtTime(isBH ? 0.65 : 0.0, now, 0.45);
+        this.solarGain.gain.setTargetAtTime(isCloseStar ? Math.min(0.75, (-4.2 - logScale) * 0.55) : 0.0, now, 0.4);
+        this.nebulaGain.gain.setTargetAtTime(isNebOrPlanet ? 0.6 : 0.12, now, 0.55);
+
+        // Authentic Radio-Telescope Pulsar Beat (Crab M1 = fast 0.22s, PSR B1919+21 = 1.08s)
+        if (isPulsar && warpIntensity < 0.1) {
+          const period = focusedObj.id === 'm1' ? 0.22 : 1.08;
+          if (nowSec - this.lastPulsarTick >= period) {
+            this.lastPulsarTick = nowSec;
+            this.playPulsarBeat(focusedObj.id === 'm1' ? 880 : 620);
+          }
+        }
+      },
+      playPulsarBeat(freq = 720) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.055);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.065, now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.07);
       },
       playSelect(freq = 520) {
         if (!this.enabled || !this.ctx) return;
@@ -2688,6 +2877,23 @@
         osc.start(now);
         osc.stop(now + 0.24);
       },
+      playArrivalChime() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [392.0, 587.33].forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.05);
+          g.gain.setValueAtTime(0.0001, now + idx * 0.05);
+          g.gain.exponentialRampToValueAtTime(0.05, now + idx * 0.05 + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.05 + 0.75);
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now + idx * 0.05);
+          osc.stop(now + idx * 0.05 + 0.8);
+        });
+      },
       playWarp(durationMs = 1800) {
         if (!this.enabled || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -2699,21 +2905,21 @@
 
         osc.type = 'sawtooth';
         osc2.type = 'sine';
-        osc.frequency.setValueAtTime(55, now);
-        osc.frequency.exponentialRampToValueAtTime(220, now + dur * 0.48);
-        osc.frequency.exponentialRampToValueAtTime(42, now + dur);
+        osc.frequency.setValueAtTime(48, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + dur * 0.46);
+        osc.frequency.exponentialRampToValueAtTime(38, now + dur);
 
-        osc2.frequency.setValueAtTime(110, now);
-        osc2.frequency.exponentialRampToValueAtTime(440, now + dur * 0.45);
-        osc2.frequency.exponentialRampToValueAtTime(82, now + dur);
+        osc2.frequency.setValueAtTime(96, now);
+        osc2.frequency.exponentialRampToValueAtTime(480, now + dur * 0.44);
+        osc2.frequency.exponentialRampToValueAtTime(74, now + dur);
 
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(160, now);
-        filter.frequency.exponentialRampToValueAtTime(980, now + dur * 0.48);
-        filter.frequency.exponentialRampToValueAtTime(120, now + dur);
+        filter.frequency.setValueAtTime(140, now);
+        filter.frequency.exponentialRampToValueAtTime(1150, now + dur * 0.46);
+        filter.frequency.exponentialRampToValueAtTime(110, now + dur);
 
         g.gain.setValueAtTime(0.001, now);
-        g.gain.exponentialRampToValueAtTime(0.18, now + dur * 0.35);
+        g.gain.exponentialRampToValueAtTime(0.20, now + dur * 0.35);
         g.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
         osc.connect(filter);
@@ -2808,6 +3014,8 @@
       // UI & Immersion Overlays
       showCockpit: true,
       cinemaMode: false,
+      zenMode: false,
+      gyroEnabled: false,
       audioEnabled: false,
       showLabels: true,
       showMotion: true,
@@ -2818,6 +3026,10 @@
       sidebarOpen: window.innerWidth >= 768,
       inspectorOpen: window.innerWidth >= 768,
       history: [CATALOG_MAP.get('sol')],
+
+      // Planetary Close-Orbit Lock & Cinematic Arrival Sweep
+      focusedPlanet: null, // { star, planet, index }
+      arrivalSweep: 0,
 
       // Guided tour state
       activeTour: null,
@@ -2834,6 +3046,7 @@
       // Screen hit targets (populated each frame for click/hover)
       screenHits: [],
       labelHits: [],
+      planetHits: [],
       time: 0
     };
 
@@ -2963,6 +3176,77 @@
     // =========================================================================
     // 9. WARP ENGINE & NAVIGATION ACTIONS
     // =========================================================================
+    // Exact live 3D Keplerian coordinates for any planet orbiting a star
+    function getPlanetWorldPos(star, pl, idx, simYears) {
+      const unitLy = 1.6e-5;
+      const dynStar = getDynamicPos(star, simYears);
+      const starUnitR = getStarOrbitRadiusUnits(star);
+      const effOrbit = (!star.planets && starUnitR > 0.25)
+        ? Math.max(pl.r, starUnitR * 1.55 + idx * 0.55)
+        : pl.r;
+      const aR = effOrbit * unitLy;
+      const e = pl.ecc || 0.03;
+      const inc = (pl.incDeg || 0) * DEG;
+      const bR = aR * Math.sqrt(1 - e * e);
+      const cOff = aR * e;
+      const periodYr = pl.periodYr || (pl.speed ? (1.0 / pl.speed) : Math.pow(effOrbit, 1.5));
+      const phase = pl.phase !== undefined ? pl.phase : (idx * 1.45);
+      const M = (phase + (simYears / periodYr) * Math.PI * 2) % (Math.PI * 2);
+      const E = solveKepler(M, e);
+      const px0 = aR * Math.cos(E) - cOff;
+      const pz0 = bR * Math.sin(E);
+      return {
+        x: dynStar.x + px0,
+        y: dynStar.y + pz0 * Math.sin(inc),
+        z: dynStar.z + pz0 * Math.cos(inc)
+      };
+    }
+
+    function exitPlanetOrbit(zoomBack = false) {
+      if (!state.focusedPlanet) return;
+      const host = state.focusedPlanet.star;
+      state.focusedPlanet = null;
+      const bar = document.getElementById('planet-orbit-bar');
+      if (bar) bar.classList.add('hidden');
+      if (zoomBack && host) {
+        state.targetLogScale = getOptimalLogScale(host);
+        state.freeOffset = { x: 0, y: 0, z: 0 };
+      }
+      updateTopLocation();
+    }
+
+    function enterPlanetOrbit(star, pl, idx) {
+      if (!star || !pl) return;
+      state.warp.active = false;
+      document.getElementById('warp-hud').classList.add('hidden');
+      state.focusedObj = star;
+      state.selectedObj = star;
+      state.focusedPlanet = { star, planet: pl, index: idx };
+      state.freeOffset = { x: 0, y: 0, z: 0 };
+      state.targetLogScale = -5.25;
+      state.arrivalSweep = 0.85;
+      // Slow down time smoothly so planet glides gracefully while orbiting up close
+      if (state.autoTimeRate) {
+        state.timeRate = 0.00274; // ~1 day/sec
+        syncTimeButtons();
+      }
+      const bar = document.getElementById('planet-orbit-bar');
+      if (bar && !state.zenMode && !state.cinemaMode) {
+        document.getElementById('planet-orbit-dot').style.backgroundColor = pl.color;
+        document.getElementById('planet-orbit-dot').style.boxShadow = `0 0 8px ${pl.color}`;
+        document.getElementById('planet-orbit-name').textContent = `${pl.name} 근접 궤도${pl.hab ? ' (생명체 거주영역)' : ''}`;
+        bar.classList.remove('hidden');
+      }
+      if (window.innerWidth < 640 && state.inspectorOpen) {
+        state.inspectorOpen = false;
+        document.getElementById('inspector-card').classList.add('hidden');
+        document.getElementById('btn-open-inspector').classList.remove('hidden');
+      }
+      if (window.innerWidth < 768 && state.sidebarOpen) toggleSidebar(false);
+      SpaceAudio.playSelect(640);
+      updateTopLocation();
+    }
+
     function finishWarp() {
       const dest = state.warp.destObj || state.focusedObj || CATALOG_MAP.get('sol');
       const finalLog = Number.isFinite(state.warp.toLogScale) ? state.warp.toLogScale : getOptimalLogScale(dest);
@@ -2974,14 +3258,17 @@
       state.logScale = finalLog;
       state.targetLogScale = finalLog;
       state.prevLogScale = finalLog;
+      state.arrivalSweep = 1.0; // Trigger cinematic arrival orbit glide
+      SpaceAudio.playArrivalChime();
       document.getElementById('warp-hud').classList.add('hidden');
       updateTopLocation();
     }
 
     function warpToObject(obj, customLogScale = null) {
       if (!obj) return;
+      exitPlanetOrbit(false);
       state.selectedObj = obj;
-      updateInspector(obj, window.innerWidth < 640);
+      updateInspector(obj, window.innerWidth < 640 || state.zenMode);
       // On mobile/narrow tablets, close the catalog/tour drawer automatically when warping so the user sees the flight!
       if (window.innerWidth < 768 && state.sidebarOpen) {
         toggleSidebar(false);
@@ -3181,14 +3468,36 @@
           finishWarp();
         }
       } else {
-        // Smooth damping for manual zoom & orbit + lock camera to moving focused object
+        // Smooth damping for manual zoom & orbit + lock camera to moving focused planet or star/galaxy
         if (!Number.isFinite(state.targetLogScale)) state.targetLogScale = -4.35;
         if (!Number.isFinite(state.logScale)) state.logScale = state.targetLogScale;
         state.logScale += (state.targetLogScale - state.logScale) * 0.14;
-        if (state.focusedObj) {
+        if (state.focusedPlanet) {
+          // Auto-release planetary orbit lock cleanly if user zooms out past system scale
+          if (state.logScale > -3.5) {
+            exitPlanetOrbit(false);
+          } else {
+            state.anchor = getPlanetWorldPos(state.focusedPlanet.star, state.focusedPlanet.planet, state.focusedPlanet.index, state.simYears);
+          }
+        }
+        if (!state.focusedPlanet && state.focusedObj) {
           state.anchor = getDynamicPos(state.focusedObj, state.simYears);
         }
       }
+
+      // Zero-G Inertial Orbit Drift + Cinematic Arrival Sweep (keeps the cosmos effortlessly alive!)
+      if (!state.dragging && !state.gyroEnabled && !state.warp.active) {
+        const driftSpeed = (state.zenMode ? 0.068 : state.focusedPlanet ? 0.042 : 0.016) + state.arrivalSweep * 0.24;
+        state.targetYaw += dtSec * driftSpeed;
+      }
+      if (state.arrivalSweep > 0.002) {
+        state.arrivalSweep *= Math.pow(0.24, dtSec);
+      } else {
+        state.arrivalSweep = 0;
+      }
+
+      // Live Celestial-Class NASA Sonification Audio Modulation
+      SpaceAudio.updateAmbience(state.focusedObj, state.logScale, warpIntensity, state.focusedPlanet, state.time);
 
       state.yaw += (state.targetYaw - state.yaw) * 0.16;
       state.pitch += (state.targetPitch - state.pitch) * 0.16;
@@ -3232,11 +3541,12 @@
       // Sync scale slider & scale readouts
       updateScaleHUD(viewRadius);
 
-      // Setup canvas dimensions
+      // Setup canvas dimensions + subtle Relativistic Alcubierre Hull Vibration during peak warp
       const W = state.width;
       const H = state.height;
-      const cx = W * 0.5;
-      const cy = H * 0.5;
+      const warpShake = warpIntensity > 0.12 ? (warpIntensity - 0.12) * 1.9 : 0;
+      const cx = W * 0.5 + (warpShake ? Math.sin(state.time * 58) * warpShake : 0);
+      const cy = H * 0.5 + (warpShake ? Math.cos(state.time * 67) * warpShake : 0);
       const focal = Math.min(W, H) * 0.78;
       const camDist = viewRadius * 2.25;
 
@@ -3306,7 +3616,7 @@
         ctx.restore();
       }
 
-      // 2) Background Celestial Starfield (2,400 stars + optical bloom on brightest stars + Alcubierre Warp Streaks)
+      // 2) Background Celestial Starfield + Relativistic Doppler Blueshift/Redshift Warp Aberration
       for (let i = 0; i < BG_STARS.length; i++) {
         const s = BG_STARS[i];
         const p = projectDirection(s.dx, s.dy, s.dz, basis, focal, cx, cy);
@@ -3315,12 +3625,17 @@
           const vx = p.x - cx;
           const vy = p.y - cy;
           const distCenter = Math.hypot(vx, vy) / Math.max(W, H);
-          const stretch = warpIntensity * (0.28 + distCenter * 0.85);
-          ctx.strokeStyle = distCenter < 0.34 ? 'rgba(135, 220, 255, 0.86)' : (warpIntensity > 0.5 ? 'rgba(238, 210, 165, 0.72)' : s.color);
-          ctx.lineWidth = s.size * (1 + warpIntensity * 0.6);
-          ctx.globalAlpha = Math.min(1, s.alpha + warpIntensity * 0.45);
+          const stretch = warpIntensity * (0.32 + distCenter * 1.05);
+          // Relativistic Doppler Shift: forward stars shift intensely cyan-white (Blueshift), periphery shifts amber-crimson (Redshift)
+          ctx.strokeStyle = distCenter < 0.26
+            ? 'rgba(155, 232, 255, 0.94)'
+            : distCenter < 0.44
+              ? 'rgba(225, 244, 255, 0.80)'
+              : (warpIntensity > 0.45 ? 'rgba(255, 165, 112, 0.72)' : s.color);
+          ctx.lineWidth = s.size * (1 + warpIntensity * 0.75);
+          ctx.globalAlpha = Math.min(1, s.alpha + warpIntensity * 0.5);
           ctx.beginPath();
-          ctx.moveTo(p.x - vx * stretch * 0.35, p.y - vy * stretch * 0.35);
+          ctx.moveTo(p.x - vx * stretch * 0.40, p.y - vy * stretch * 0.40);
           ctx.lineTo(p.x + vx * stretch, p.y + vy * stretch);
           ctx.stroke();
         } else {
@@ -3342,21 +3657,70 @@
       }
       ctx.globalAlpha = 1;
 
-      // Alcubierre Warp Field Rings streaming past camera during warp jump
+      // Alcubierre Relativistic Warp Field Rings + Spacetime Lensing Chromatic Edge Glow
       if (warpIntensity > 0.05) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        for (let r = 0; r < 5; r++) {
-          const phase = ((state.time * 2.6 + r * 0.2) % 1);
-          const rad = Math.pow(phase, 1.8) * Math.max(W, H) * 0.78;
-          const a = Math.sin(phase * Math.PI) * warpIntensity * 0.24;
-          ctx.strokeStyle = `rgba(120, 210, 255, ${a.toFixed(3)})`;
-          ctx.lineWidth = 1.5 + phase * 3;
+        for (let r = 0; r < 6; r++) {
+          const phase = ((state.time * 2.8 + r * 0.166) % 1);
+          const rad = Math.pow(phase, 1.75) * Math.max(W, H) * 0.82;
+          const a = Math.sin(phase * Math.PI) * warpIntensity * 0.26;
+          ctx.strokeStyle = phase < 0.45
+            ? `rgba(125, 220, 255, ${a.toFixed(3)})`
+            : `rgba(255, 196, 130, ${(a * 0.72).toFixed(3)})`;
+          ctx.lineWidth = 1.4 + phase * 3.4;
           ctx.beginPath();
           ctx.arc(cx, cy, rad, 0, Math.PI * 2);
           ctx.stroke();
         }
+        // Subtle blue-shift forward warp tunnel bloom
+        const tunnelG = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.12, cx, cy, Math.max(W, H) * 0.65);
+        tunnelG.addColorStop(0, `rgba(110, 210, 255, ${(warpIntensity * 0.08).toFixed(3)})`);
+        tunnelG.addColorStop(0.6, `rgba(70, 155, 240, ${(warpIntensity * 0.03).toFixed(3)})`);
+        tunnelG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = tunnelG;
+        ctx.fillRect(0, 0, W, H);
         ctx.restore();
+      }
+
+      // 2A) Volumetric Multi-Layer Nebula & Galactic Gas Fly-Through Parallax (active inside Nebulae & Galaxies!)
+      const inNebulaFly = state.focusedObj && state.focusedObj.cat === 'nebula' && state.logScale < 2.25;
+      const inGalaxyFly = Boolean(state.interiorGalaxy) || (state.focusedObj && state.focusedObj.cat === 'galaxy' && state.logScale < 4.95);
+      if ((inNebulaFly || inGalaxyFly) && warpIntensity < 0.3) {
+        const flyStrength = inNebulaFly
+          ? Math.min(1, Math.max(0, (2.25 - state.logScale) / 1.4))
+          : Math.min(0.65, Math.max(0, (4.95 - state.logScale) / 1.6));
+        if (flyStrength > 0.04) {
+          const dY = state.yaw - state.prevYaw;
+          const dP = state.pitch - state.prevPitch;
+          const dS = state.logScale - state.prevLogScale;
+          const spA = getSoftSprite('fly-ha', 'rgba(235, 92, 128, 0.34)', 'rgba(175, 58, 95, 0.12)', 'rgba(0,0,0,0)');
+          const spB = getSoftSprite('fly-o3', 'rgba(72, 205, 228, 0.30)', 'rgba(42, 138, 185, 0.10)', 'rgba(0,0,0,0)');
+          const spC = getSoftSprite('fly-au', 'rgba(248, 198, 118, 0.28)', 'rgba(182, 126, 64, 0.10)', 'rgba(0,0,0,0)');
+          const spPool = inNebulaFly ? [spA, spB, spC] : [spB, spC, spB];
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = 0; i < NEBULA_FLY_CLOUDS.length; i++) {
+            const c = NEBULA_FLY_CLOUDS[i];
+            c.z -= (-dS * 0.32) + 0.0008;
+            c.x += dY * 0.42;
+            c.y -= dP * 0.42;
+            if (c.z < -1) c.z += 2; else if (c.z > 1) c.z -= 2;
+            if (c.x < -1.1) c.x += 2.2; else if (c.x > 1.1) c.x -= 2.2;
+            if (c.y < -1.1) c.y += 2.2; else if (c.y > 1.1) c.y -= 2.2;
+
+            const depth = c.z + 1.25;
+            const sx = cx + (c.x / depth) * (W * 0.56);
+            const sy = cy + (c.y / depth) * (H * 0.56);
+            const rad = c.radius / depth;
+            if (sx < -rad || sx > W + rad || sy < -rad || sy > H + rad) continue;
+            const fade = Math.min(1, (2.25 - depth) * 0.65) * Math.min(1, (depth - 0.25) * 1.9);
+            ctx.globalAlpha = fade * flyStrength * 0.26;
+            ctx.drawImage(spPool[c.tintIdx], sx - rad, sy - rad, rad * 2, rad * 2);
+          }
+          ctx.restore();
+        }
       }
 
       // 2B) 3D Velocity-Coupled Parallax Space Dust (real spacecraft sense of movement!)
@@ -4795,11 +5159,17 @@
         return;
       }
 
-      // 2) Keplerian Eccentric & Inclined Planetary Orbits
+      // 2) Keplerian Eccentric & Inclined Planetary Orbits (Clickable -> Close Planetary Orbit Lock!)
+      state.planetHits = [];
       const planets = getStarPlanets(star);
       const starUnitR = getStarOrbitRadiusUnits(star);
       for (let i = 0; i < planets.length; i++) {
         const pl = planets[i];
+        const isFocusedPlanet = Boolean(
+          state.focusedPlanet &&
+          state.focusedPlanet.star.id === star.id &&
+          state.focusedPlanet.index === i
+        );
         // Ensure procedural exoplanets around giant/supergiant stars orbit safely outside the star's photosphere
         const effOrbit = (!star.planets && starUnitR > 0.25)
           ? Math.max(pl.r, starUnitR * 1.55 + i * 0.55)
@@ -4815,23 +5185,25 @@
         const periodYr = pl.periodYr || (pl.speed ? (1.0 / pl.speed) : Math.pow(effOrbit, 1.5));
         const phase = pl.phase !== undefined ? pl.phase : (i * 1.45);
 
-        // Draw inclined elliptical orbit
-        ctx.strokeStyle = pl.hab ? 'rgba(92, 188, 152, 0.38)' : 'rgba(160, 190, 230, 0.19)';
-        ctx.lineWidth = pl.hab ? 1.2 : 0.85;
-        ctx.beginPath();
-        let started = false;
-        for (let s = 0; s <= 64; s++) {
-          const E = (s / 64) * Math.PI * 2;
-          const ox = aR * Math.cos(E) - cOff;
-          const oz0 = bR * Math.sin(E);
-          const oy = oz0 * sinInc;
-          const oz = oz0 * cosInc;
-          const p = projectRel(rx + ox, ry + oy, rz + oz, basis, camDist, focal, cx, cy);
-          if (!p) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-          else ctx.lineTo(p.x, p.y);
+        // Draw inclined elliptical orbit (fades softly when locked tightly onto a planet surface)
+        if (!state.focusedPlanet || state.logScale > -4.9) {
+          ctx.strokeStyle = pl.hab ? 'rgba(92, 188, 152, 0.36)' : 'rgba(160, 190, 230, 0.17)';
+          ctx.lineWidth = pl.hab ? 1.15 : 0.85;
+          ctx.beginPath();
+          let started = false;
+          for (let s = 0; s <= 64; s++) {
+            const E = (s / 64) * Math.PI * 2;
+            const ox = aR * Math.cos(E) - cOff;
+            const oz0 = bR * Math.sin(E);
+            const oy = oz0 * sinInc;
+            const oz = oz0 * cosInc;
+            const p = projectRel(rx + ox, ry + oy, rz + oz, basis, camDist, focal, cx, cy);
+            if (!p) { started = false; continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
 
         // Solve Kepler's Equation M = E - e*sin(E) at current simYears
         const M = (phase + (state.simYears / periodYr) * Math.PI * 2) % (Math.PI * 2);
@@ -4846,58 +5218,96 @@
 
         // Compute projected screen direction from planet toward host star for realistic Day/Night Terminator!
         const spCenter = projectRel(rx, ry, rz, basis, camDist, focal, cx, cy);
-        let lx = -0.65, ly = -0.5;
+        let lx = -0.68, ly = -0.46;
         if (spCenter) {
           const ddx = spCenter.x - pp.x, ddy = spCenter.y - pp.y;
           const dLen = Math.hypot(ddx, ddy) || 1;
           lx = ddx / dLen;
           ly = ddy / dLen;
+        } else {
+          // Host star is behind camera — compute true 3D light direction projected onto camera right/up basis!
+          const toStarX = -px0, toStarY = -py, toStarZ = -pz;
+          const sl = Math.hypot(toStarX, toStarY, toStarZ) || 1;
+          const sx = (toStarX * basis.rx + toStarY * basis.ry + toStarZ * basis.rz) / sl;
+          const sy = -(toStarX * basis.ux + toStarY * basis.uy + toStarZ * basis.uz) / sl;
+          const s2 = Math.hypot(sx, sy);
+          if (s2 > 0.08) { lx = sx / s2; ly = sy / s2; }
         }
-        const zoomBoost = state.logScale < -4.0 ? Math.min(2.1, 1.0 + (-4.0 - state.logScale) * 1.3) : 1.0;
-        const pr = Math.max(pl.size, pl.size * zoomBoost);
 
-        // Back half of multi-zone planetary rings (behind planet sphere + darkened shadow zone)
+        let pr;
+        if (isFocusedPlanet) {
+          // Dramatic orbital close-up sphere sizing proportional to viewport & zoom!
+          const minDim = Math.min(state.width, state.height);
+          const tClose = Math.max(0, Math.min(1, (-4.1 - state.logScale) / 1.45));
+          const maxPlanetR = Math.min(126, minDim * (pl.ring ? 0.165 : 0.215));
+          pr = pl.size * 2.2 + Math.pow(tClose, 0.85) * (maxPlanetR - pl.size * 2.2);
+        } else {
+          const zoomBoost = state.logScale < -4.0 ? Math.min(2.0, 1.0 + (-4.0 - state.logScale) * 1.1) : 1.0;
+          pr = Math.max(pl.size, pl.size * zoomBoost);
+        }
+
+        // Back half of multi-zone planetary rings (behind planet sphere + TRUE planet-cast ring shadow!)
         if (pl.ring) {
           ctx.save();
-          ctx.strokeStyle = 'rgba(218, 198, 148, 0.36)';
-          ctx.lineWidth = Math.max(2.0, pr * 0.42);
+          ctx.translate(pp.x, pp.y);
+          ctx.rotate(-0.28);
+          // Outer A-Ring back
+          ctx.strokeStyle = 'rgba(225, 206, 158, 0.44)';
+          ctx.lineWidth = Math.max(1.4, pr * 0.22);
           ctx.beginPath();
-          ctx.ellipse(pp.x, pp.y, pr * 2.35, pr * 0.75, -0.28, Math.PI, Math.PI * 2);
+          ctx.ellipse(0, 0, pr * 2.48, pr * 0.79, 0, Math.PI, Math.PI * 2);
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(245, 228, 185, 0.25)';
-          ctx.lineWidth = Math.max(1.0, pr * 0.16);
+          // Bright Main B-Ring back (separated by dark Cassini Division)
+          ctx.strokeStyle = 'rgba(244, 226, 180, 0.62)';
+          ctx.lineWidth = Math.max(1.6, pr * 0.28);
           ctx.beginPath();
-          ctx.ellipse(pp.x, pp.y, pr * 1.72, pr * 0.55, -0.28, Math.PI, Math.PI * 2);
+          ctx.ellipse(0, 0, pr * 1.98, pr * 0.63, 0, Math.PI, Math.PI * 2);
           ctx.stroke();
+          // Translucent Inner C-Ring back
+          ctx.strokeStyle = 'rgba(210, 195, 160, 0.24)';
+          ctx.lineWidth = Math.max(0.8, pr * 0.14);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, pr * 1.54, pr * 0.49, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+
+          // True Planet-Cast Shadow Wedge falling across the rear rings opposite the Sun!
+          const shadowAng = Math.atan2(-ly, -lx) + 0.28;
+          ctx.fillStyle = 'rgba(2, 4, 10, 0.86)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, pr * 2.75, shadowAng - 0.34, shadowAng + 0.34);
+          ctx.closePath();
+          ctx.fill();
           ctx.restore();
         }
 
         // Atmospheric Rayleigh Fresnel Rim Glow for Earth, Habitable Exoplanets, Venus & Gas Giants
         if (pl.hab || pr >= 3.8 || pl.name === '금성' || pl.name === '화성') {
-          const atmoCol = pl.hab ? 'rgba(98, 196, 255, 0.48)'
-            : pl.name === '금성' ? 'rgba(248, 206, 130, 0.38)'
-            : pl.name === '화성' ? 'rgba(235, 135, 95, 0.28)'
+          const atmoCol = pl.hab ? 'rgba(98, 202, 255, 0.56)'
+            : pl.name === '금성' ? 'rgba(248, 206, 130, 0.42)'
+            : pl.name === '화성' ? 'rgba(235, 135, 95, 0.32)'
             : pl.color + '38';
-          const atmo = ctx.createRadialGradient(pp.x, pp.y, pr * 0.78, pp.x, pp.y, pr * 1.62);
+          const atmoR = pr * (isFocusedPlanet ? 1.24 : 1.58);
+          const atmo = ctx.createRadialGradient(pp.x, pp.y, pr * 0.84, pp.x, pp.y, atmoR);
           atmo.addColorStop(0, atmoCol);
-          atmo.addColorStop(0.55, atmoCol.replace(/[\d.]+\)$/, '0.12)'));
+          atmo.addColorStop(0.55, atmoCol.replace(/[\d.]+\)$/, '0.14)'));
           atmo.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = atmo;
           ctx.beginPath();
-          ctx.arc(pp.x, pp.y, pr * 1.62, 0, Math.PI * 2);
+          ctx.arc(pp.x, pp.y, atmoR, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // 3D Rotating Procedurally-Textured Planet Sphere + Starlight Day/Night Terminator!
+        // 3D Rotating Procedurally-Textured Planet Sphere + Starlight Terminator + Earth Night City Lights!
         ctx.save();
         ctx.beginPath();
         ctx.arc(pp.x, pp.y, pr, 0, Math.PI * 2);
         ctx.clip();
 
+        const spinRate = pl.name === '목성' || pl.name === '토성' ? 0.085 : 0.032;
+        const spinPx = (((state.time * spinRate + i * 0.23) % 1) * (pr * 4));
         if (pr >= 3.2) {
           const pTex = getPlanetTexture(star.id, pl);
-          const spinRate = pl.name === '목성' || pl.name === '토성' ? 0.11 : 0.045;
-          const spinPx = (((state.time * spinRate + i * 0.23) % 1) * (pr * 4));
           ctx.drawImage(pTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
           ctx.drawImage(pTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
         } else {
@@ -4907,8 +5317,8 @@
 
         // Specular sunlight ocean glint on Earth / habitable water worlds
         if (pl.hab && pr >= 4.2) {
-          const specG = ctx.createRadialGradient(pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, 0, pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, pr * 0.55);
-          specG.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+          const specG = ctx.createRadialGradient(pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, 0, pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, pr * 0.58);
+          specG.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
           specG.addColorStop(1, 'rgba(255, 255, 255, 0)');
           ctx.fillStyle = specG;
           ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
@@ -4916,54 +5326,86 @@
 
         // Realistic 3D Day/Night Terminator Shadow oriented directly opposite to host star!
         const term = ctx.createRadialGradient(
-          pp.x + lx * pr * 0.62, pp.y + ly * pr * 0.62, pr * 0.18,
-          pp.x + lx * pr * 0.15, pp.y + ly * pr * 0.15, pr * 1.22
+          pp.x + lx * pr * 0.60, pp.y + ly * pr * 0.60, pr * 0.16,
+          pp.x + lx * pr * 0.12, pp.y + ly * pr * 0.12, pr * 1.18
         );
         term.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-        term.addColorStop(0.54, 'rgba(0, 0, 0, 0.0)');
-        term.addColorStop(0.82, 'rgba(3, 6, 14, 0.72)');
-        term.addColorStop(1, 'rgba(2, 4, 10, 0.94)');
+        term.addColorStop(0.52, 'rgba(0, 0, 0, 0.0)');
+        term.addColorStop(0.78, 'rgba(3, 6, 14, 0.78)');
+        term.addColorStop(1, 'rgba(2, 4, 10, 0.96)');
         ctx.fillStyle = term;
         ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
 
-        // Subtle warm golden city lights glowing on Earth's dark nightside!
-        if (pl.name === '지구' && pr >= 4.8) {
-          ctx.fillStyle = 'rgba(255, 210, 120, 0.65)';
-          for (let c = 0; c < 6; c++) {
-            const cxOff = -lx * pr * (0.42 + (c % 3) * 0.14) + ((c * 19) % 10 - 5) * pr * 0.08;
-            const cyOff = -ly * pr * (0.42 + (c % 2) * 0.16) + ((c * 23) % 10 - 5) * pr * 0.08;
-            ctx.fillRect(pp.x + cxOff, pp.y + cyOff, 1.1, 1.1);
-          }
+        // ISS-Style Glowing Golden Metropolitan City Lights masked strictly onto Earth's dark nightside!
+        if (pl.name === '지구' && pr >= 6.0) {
+          const nightTex = getEarthNightTexture(star.id, pl);
+          const nightAng = Math.atan2(-ly, -lx);
+          ctx.save();
+          // Clip strictly to the dark night hemisphere opposite the Sun
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, pr, nightAng - Math.PI * 0.48, nightAng + Math.PI * 0.48);
+          ctx.closePath();
+          ctx.clip();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = isFocusedPlanet ? 0.92 : 0.72;
+          ctx.drawImage(nightTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
+          ctx.drawImage(nightTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
+          ctx.restore();
+        }
+
+        // Polar Aurora Borealis & Australis Ribbons on Close-Up Earth!
+        if (pl.name === '지구' && pr >= 22) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const aurPulse = 0.55 + 0.45 * Math.sin(state.time * 2.1);
+          [-0.78, 0.78].forEach((latY, idx) => {
+            const ay = pp.y + pr * latY;
+            const aw = pr * 0.44;
+            const ag = ctx.createLinearGradient(pp.x - aw, ay, pp.x + aw, ay);
+            ag.addColorStop(0, 'rgba(65, 235, 175, 0)');
+            ag.addColorStop(0.35, `rgba(72, 240, 178, ${(0.34 * aurPulse).toFixed(3)})`);
+            ag.addColorStop(0.65, `rgba(92, 210, 255, ${(0.28 * aurPulse).toFixed(3)})`);
+            ag.addColorStop(1, 'rgba(65, 235, 175, 0)');
+            ctx.strokeStyle = ag;
+            ctx.lineWidth = Math.max(1.8, pr * 0.055);
+            ctx.beginPath();
+            ctx.ellipse(pp.x, ay, aw, pr * 0.11, Math.sin(state.time * 0.5 + idx) * 0.08, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+          ctx.restore();
         }
         ctx.restore();
 
-        // Subtle bright sunlit crescent rim on habitable worlds
+        // Crisp sunlit Rayleigh blue crescent rim on habitable worlds
         if (pl.hab && pr >= 4.0) {
           const sunAng = Math.atan2(ly, lx);
-          ctx.strokeStyle = 'rgba(145, 220, 255, 0.55)';
-          ctx.lineWidth = 1.0;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(130, 215, 255, 0.72)';
+          ctx.lineWidth = Math.max(1.1, pr * 0.032);
           ctx.beginPath();
-          ctx.arc(pp.x, pp.y, pr, sunAng - 1.1, sunAng + 1.1);
+          ctx.arc(pp.x, pp.y, pr, sunAng - 1.2, sunAng + 1.2);
           ctx.stroke();
+          ctx.restore();
         }
 
         // Front half of multi-zone planetary rings (A-Ring + Cassini Division + B-Ring + C-Ring!)
         if (pl.ring) {
           ctx.save();
           // Outer A-Ring
-          ctx.strokeStyle = 'rgba(225, 206, 158, 0.56)';
-          ctx.lineWidth = Math.max(1.2, pr * 0.22);
+          ctx.strokeStyle = 'rgba(225, 206, 158, 0.62)';
+          ctx.lineWidth = Math.max(1.3, pr * 0.22);
           ctx.beginPath();
           ctx.ellipse(pp.x, pp.y, pr * 2.48, pr * 0.79, -0.28, 0.02, Math.PI - 0.02);
           ctx.stroke();
           // Bright Main B-Ring (separated by crisp dark Cassini Division gap!)
-          ctx.strokeStyle = 'rgba(244, 226, 180, 0.78)';
-          ctx.lineWidth = Math.max(1.5, pr * 0.28);
+          ctx.strokeStyle = 'rgba(246, 228, 184, 0.84)';
+          ctx.lineWidth = Math.max(1.6, pr * 0.28);
           ctx.beginPath();
           ctx.ellipse(pp.x, pp.y, pr * 1.98, pr * 0.63, -0.28, 0.02, Math.PI - 0.02);
           ctx.stroke();
           // Translucent Inner C-Ring
-          ctx.strokeStyle = 'rgba(210, 195, 160, 0.28)';
+          ctx.strokeStyle = 'rgba(210, 195, 160, 0.30)';
           ctx.lineWidth = Math.max(0.8, pr * 0.14);
           ctx.beginPath();
           ctx.ellipse(pp.x, pp.y, pr * 1.54, pr * 0.49, -0.28, 0.02, Math.PI - 0.02);
@@ -4971,21 +5413,54 @@
           ctx.restore();
         }
 
-        // Draw Moon orbiting Earth (27.32-day sidereal period!)
+        // Draw Moon orbiting Earth (27.32-day sidereal period — scales gracefully during Earth close-up!)
         if (pl.moon) {
           const m = pl.moon;
-          const mR = m.r * unitLy;
           const mAng = (state.simYears / m.periodYr) * Math.PI * 2;
-          const mp = projectRel(rx + px0 + Math.cos(mAng) * mR, ry + py + Math.sin(mAng) * mR * 0.09, rz + pz + Math.sin(mAng) * mR, basis, camDist, focal, cx, cy);
-          if (mp) {
-            ctx.fillStyle = '#d6dce6';
+          let mx, my, mr = m.size;
+          if (isFocusedPlanet) {
+            const orbitPx = pr * 1.92;
+            mx = pp.x + Math.cos(mAng) * orbitPx;
+            my = pp.y + Math.sin(mAng) * orbitPx * 0.36;
+            mr = Math.max(4.5, pr * 0.14);
+            ctx.strokeStyle = 'rgba(180, 205, 235, 0.16)';
+            ctx.lineWidth = 0.85;
             ctx.beginPath();
-            ctx.arc(mp.x, mp.y, m.size, 0, Math.PI * 2);
+            ctx.ellipse(pp.x, pp.y, orbitPx, orbitPx * 0.36, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            const mR = m.r * unitLy;
+            const mp = projectRel(rx + px0 + Math.cos(mAng) * mR, ry + py + Math.sin(mAng) * mR * 0.09, rz + pz + Math.sin(mAng) * mR, basis, camDist, focal, cx, cy);
+            if (mp) { mx = mp.x; my = mp.y; }
+          }
+          if (mx !== undefined) {
+            const mg = ctx.createRadialGradient(mx + lx * mr * 0.4, my + ly * mr * 0.4, mr * 0.1, mx, my, mr);
+            mg.addColorStop(0, '#eef2f8');
+            mg.addColorStop(0.65, '#a8b0be');
+            mg.addColorStop(1, '#262b36');
+            ctx.fillStyle = mg;
+            ctx.beginPath();
+            ctx.arc(mx, my, mr, 0, Math.PI * 2);
             ctx.fill();
+            if (isFocusedPlanet && state.showLabels) {
+              ctx.font = '10px system-ui, sans-serif';
+              ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
+              ctx.fillText(m.name, mx + mr + 4, my + 3);
+            }
           }
         }
 
-        if (state.showLabels) {
+        // Register planet as directly clickable on canvas!
+        state.planetHits.push({
+          star,
+          planet: pl,
+          index: i,
+          x: pp.x,
+          y: pp.y,
+          r: Math.max(18, pr + 8)
+        });
+
+        if (state.showLabels && !isFocusedPlanet) {
           ctx.font = '11px system-ui, sans-serif';
           ctx.fillStyle = pl.hab ? '#88e0bc' : 'rgba(210, 224, 242, 0.78)';
           ctx.fillText(pl.name, pp.x + pr + 5, pp.y + 3);
@@ -5410,7 +5885,7 @@
           bPill.addEventListener('click', () => warpToObject(obj, getOptimalLogScale(obj)));
           pillsEl.appendChild(bPill);
         }
-        planets.forEach(pl => {
+        planets.forEach((pl, pIdx) => {
           const pill = document.createElement('button');
           pill.type = 'button';
           pill.className = `px-2 py-0.5 rounded-md border text-[11px] transition hover:opacity-85 flex items-center gap-1 ${
@@ -5419,7 +5894,7 @@
               : 'border-[var(--border)] bg-[var(--background)]/40 text-[var(--muted-foreground)]'
           }`;
           pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${pl.color}"></span><span>${pl.name}${pl.hab ? ' (HZ)' : ''}</span>`;
-          pill.addEventListener('click', () => warpToObject(obj, getOptimalLogScale(obj)));
+          pill.addEventListener('click', () => enterPlanetOrbit(obj, pl, pIdx));
           pillsEl.appendChild(pill);
         });
         document.getElementById('star-planet-count').textContent = countLabel;
@@ -5837,6 +6312,16 @@
     });
 
     // Top Toggle Buttons & Immersion Modes
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('gyro-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
     function syncToggleStyles() {
       const setBtn = (id, on) => {
         const b = document.getElementById(id);
@@ -5845,7 +6330,9 @@
         b.classList.toggle('text-[var(--muted-foreground)]', !on);
       };
       setBtn('btn-toggle-cockpit', state.showCockpit);
+      setBtn('btn-toggle-gyro', state.gyroEnabled);
       setBtn('btn-toggle-audio', state.audioEnabled);
+      setBtn('btn-zen-audio', state.audioEnabled);
       setBtn('btn-toggle-labels', state.showLabels);
       setBtn('btn-toggle-motion', state.showMotion);
       setBtn('btn-toggle-grid', state.showGrid);
@@ -5861,24 +6348,157 @@
       const insp = document.getElementById('inspector-card');
       const openInsp = document.getElementById('btn-open-inspector');
       const exitBtn = document.getElementById('btn-exit-cinema');
+      const planetBar = document.getElementById('planet-orbit-bar');
 
       header.classList.toggle('hidden', on);
       footer.classList.toggle('hidden', on);
       sidebar.classList.toggle('hidden', on);
       insp.classList.toggle('hidden', on || !state.inspectorOpen);
       openInsp.classList.toggle('hidden', on || state.inspectorOpen);
-      exitBtn.classList.toggle('hidden', !on);
+      if (planetBar) planetBar.classList.toggle('hidden', on || !state.focusedPlanet);
+      exitBtn.classList.toggle('hidden', !on || state.zenMode);
     }
+
+    // Mobile Gyroscope Window Mode (turns your smartphone into a live 3D spacecraft observation window!)
+    const GyroController = {
+      active: false,
+      baseAlpha: null,
+      baseBeta: null,
+      baseYaw: 0,
+      basePitch: 0,
+      onOrientation(e) {
+        if (!GyroController.active) return;
+        if (e.alpha === null || e.beta === null) return;
+        if (GyroController.baseAlpha === null) {
+          GyroController.baseAlpha = e.alpha;
+          GyroController.baseBeta = e.beta;
+          GyroController.baseYaw = state.yaw;
+          GyroController.basePitch = state.pitch;
+          return;
+        }
+        let dAlpha = e.alpha - GyroController.baseAlpha;
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+        const dBeta = e.beta - GyroController.baseBeta;
+        state.targetYaw = GyroController.baseYaw - dAlpha * DEG * 1.15;
+        state.targetPitch = Math.max(-1.42, Math.min(1.42, GyroController.basePitch + dBeta * DEG * 0.95));
+      },
+      async toggle() {
+        if (this.active) {
+          this.active = false;
+          state.gyroEnabled = false;
+          window.removeEventListener('deviceorientation', this.onOrientation);
+          syncToggleStyles();
+          showToast('자이로 시선 연동이 해제되었습니다');
+          return;
+        }
+        if (typeof window.DeviceOrientationEvent === 'undefined') {
+          showToast('이 기기에서는 자이로 센서를 지원하지 않습니다');
+          return;
+        }
+        try {
+          if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== 'granted') {
+              showToast('자이로 센서 권한이 거부되었습니다');
+              return;
+            }
+          }
+          this.baseAlpha = null;
+          this.baseBeta = null;
+          this.active = true;
+          state.gyroEnabled = true;
+          window.addEventListener('deviceorientation', this.onOrientation);
+          syncToggleStyles();
+          showToast('자이로 창문 모드 ON — 기기를 움직여 우주를 둘러보세요');
+        } catch (_) {
+          showToast('자이로 센서를 활성화할 수 없습니다');
+        }
+      }
+    };
+
+    // Autonomous Space Documentary (Zen Autopilot Mode — 10-Chapter Cinematic Voyage across the Universe!)
+    const ZEN_CHAPTERS = [
+      { id: 'sol', scale: -5.2, title: '태양 — 살아 숨 쉬는 모항성', text: '끓어오르는 대류 광구와 자기장 홍염, 태양풍이 46억 년째 태양계를 밝히고 있습니다.' },
+      { id: 'sol', planetIdx: 2, title: '지구 — 푸른 오아시스와 밤의 문명', text: '푸른 대기권 너머 어두운 밤면에서 인류의 도시 불빛과 극지방 오로라가 은은히 빛납니다.' },
+      { id: 'sol', planetIdx: 5, title: '토성 — 얼음 고리와 그림자의 예술', text: '카시니 간극으로 갈라진 장엄한 얼음 고리 위로 행성의 그림자가 드리워집니다.' },
+      { id: 'sirius', scale: -3.9, title: '시리우스 — 밤하늘의 청백색 등대', text: '지구에서 8.6광년, 태양보다 25배 밝은 주계열성과 백색왜성 시리우스 B가 쌍성 공전합니다.' },
+      { id: 'm42', scale: 1.35, title: '오리온 대성운 — 별들의 요람', text: '1,344광년 너머, 붉은 수소와 청록 산소 성운 구름 속에서 수천 개의 아기 별이 태어납니다.' },
+      { id: 'm1', scale: 0.9, title: '게 성운 펄서 — 초신성의 심장박동', text: '1054년 초신성 폭발이 남긴 중성자별이 초당 30회 회전하며 상대론적 등대 빔을 쏘아냅니다.' },
+      { id: 'sgr-a', scale: 2.35, title: '궁수자리 A* — 우리 은하의 심연', text: '26,670광년 중심부, 태양 430만 개 질량의 블랙홀이 시공간의 빛을 휘어 감습니다.' },
+      { id: 'm31', scale: 4.85, title: '안드로메다 은하 (M31) — 1조 개 별의 바다', text: '254만 광년 너머의 거대 나선은하. 지금도 초속 110km로 우리 은하를 향해 다가오고 있습니다.' },
+      { id: 'm87', scale: 5.0, title: 'M87* — 65억 태양질량의 우주 제왕', text: '처녀자리 은하단 중심에서 5,000광년 길이의 상대론적 플라즈마 제트가 우주로 뻗어 나갑니다.' },
+      { id: 'jades-z14', scale: 10.65, title: '관측 가능한 우주의 끝 — 930억 광년의 지평선', text: '수천억 개 은하가 거대한 코스믹 웹 필라멘트로 얽혀 138억 년 우주의 역사를 수놓습니다.' }
+    ];
+
+    const ZenDocumentary = {
+      active: false,
+      idx: 0,
+      timer: null,
+      start() {
+        stopTourAuto();
+        this.active = true;
+        state.zenMode = true;
+        this.idx = 0;
+        setCinemaMode(true);
+        document.getElementById('zen-hud').classList.remove('hidden');
+        document.getElementById('btn-exit-cinema').classList.add('hidden');
+        if (!state.audioEnabled) {
+          state.audioEnabled = SpaceAudio.toggle(true);
+          syncToggleStyles();
+        }
+        this.go(0);
+      },
+      go(n) {
+        if (!this.active) return;
+        if (this.timer) clearTimeout(this.timer);
+        this.idx = (n + ZEN_CHAPTERS.length) % ZEN_CHAPTERS.length;
+        const ch = ZEN_CHAPTERS[this.idx];
+        document.getElementById('zen-step-label').textContent = `${this.idx + 1} / ${ZEN_CHAPTERS.length}`;
+        document.getElementById('zen-title').textContent = ch.title;
+        document.getElementById('zen-subtitle').textContent = ch.text;
+
+        const obj = CATALOG_MAP.get(ch.id);
+        if (obj) {
+          if (ch.planetIdx !== undefined) {
+            const planets = getStarPlanets(obj);
+            if (planets[ch.planetIdx]) {
+              enterPlanetOrbit(obj, planets[ch.planetIdx], ch.planetIdx);
+            }
+          } else {
+            warpToObject(obj, ch.scale);
+          }
+        }
+        this.timer = setTimeout(() => this.go(this.idx + 1), 9200);
+      },
+      stop() {
+        this.active = false;
+        state.zenMode = false;
+        if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+        document.getElementById('zen-hud').classList.add('hidden');
+        setCinemaMode(false);
+        syncToggleStyles();
+      }
+    };
 
     document.getElementById('btn-toggle-cockpit').addEventListener('click', () => {
       state.showCockpit = !state.showCockpit;
       syncToggleStyles();
     });
+    document.getElementById('btn-toggle-gyro').addEventListener('click', () => GyroController.toggle());
     document.getElementById('btn-toggle-audio').addEventListener('click', () => {
       state.audioEnabled = SpaceAudio.toggle();
       syncToggleStyles();
       if (state.audioEnabled) SpaceAudio.playSelect(440);
     });
+    document.getElementById('btn-toggle-zen').addEventListener('click', () => ZenDocumentary.start());
+    document.getElementById('btn-zen-next').addEventListener('click', () => ZenDocumentary.go(ZenDocumentary.idx + 1));
+    document.getElementById('btn-zen-exit').addEventListener('click', () => ZenDocumentary.stop());
+    document.getElementById('btn-zen-audio').addEventListener('click', () => {
+      state.audioEnabled = SpaceAudio.toggle();
+      syncToggleStyles();
+    });
+    document.getElementById('btn-exit-planet').addEventListener('click', () => exitPlanetOrbit(true));
     document.getElementById('btn-toggle-cinema').addEventListener('click', () => setCinemaMode(true));
     document.getElementById('btn-exit-cinema').addEventListener('click', () => setCinemaMode(false));
 
@@ -5973,6 +6593,20 @@
     // =========================================================================
     // 12. POINTER, TOUCH, WHEEL & KEYBOARD CONTROLS
     // =========================================================================
+    function findHitPlanet(x, y) {
+      if (state.logScale >= -2.2 || !state.planetHits.length) return null;
+      let best = null, bestD = Infinity;
+      for (let i = state.planetHits.length - 1; i >= 0; i--) {
+        const ph = state.planetHits[i];
+        const d = Math.hypot(ph.x - x, ph.y - y);
+        if (d <= ph.r && d < bestD) {
+          bestD = d;
+          best = ph;
+        }
+      }
+      return best;
+    }
+
     function findHitObject(x, y) {
       // 1) Check direct object/galaxy disk hit circles (nearest center wins)
       let best = null, bestD = Infinity;
@@ -6049,9 +6683,10 @@
         }
         state.lastPointer = { x: e.clientX, y: e.clientY };
       } else {
-        const hit = findHitObject(e.clientX, e.clientY);
+        const pHit = findHitPlanet(e.clientX, e.clientY);
+        const hit = pHit ? null : findHitObject(e.clientX, e.clientY);
         state.hoveredObj = hit;
-        canvas.style.cursor = hit ? 'pointer' : 'grab';
+        canvas.style.cursor = (pHit || hit) ? 'pointer' : 'grab';
       }
     });
 
@@ -6060,18 +6695,23 @@
       if (activePointers.size < 2) lastPinchDist = null;
       // Generous 12px tolerance so mobile touch taps never get dropped as micro-drags
       if (state.dragging && state.dragDist < 12) {
-        const hit = findHitObject(e.clientX, e.clientY);
-        if (hit) {
-          const alreadySelected = state.selectedObj && state.selectedObj.id === hit.id;
-          const isDifferentFocus = !state.focusedObj || state.focusedObj.id !== hit.id;
-          if (alreadySelected && isDifferentFocus) {
-            // 2nd tap on an already-selected sky star/galaxy immediately warps right to it!
-            warpToObject(hit);
-          } else {
-            state.selectedObj = hit;
-            SpaceAudio.playSelect(hit.cat === 'star' ? 580 : hit.cat === 'bh' ? 280 : 440);
-            updateInspector(hit);
-            renderCatalogList();
+        const pHit = findHitPlanet(e.clientX, e.clientY);
+        if (pHit) {
+          enterPlanetOrbit(pHit.star, pHit.planet, pHit.index);
+        } else {
+          const hit = findHitObject(e.clientX, e.clientY);
+          if (hit) {
+            const alreadySelected = state.selectedObj && state.selectedObj.id === hit.id;
+            const isDifferentFocus = !state.focusedObj || state.focusedObj.id !== hit.id;
+            if (alreadySelected && isDifferentFocus) {
+              // 2nd tap on an already-selected sky star/galaxy immediately warps right to it!
+              warpToObject(hit);
+            } else {
+              state.selectedObj = hit;
+              SpaceAudio.playSelect(hit.cat === 'star' ? 580 : hit.cat === 'bh' ? 280 : 440);
+              updateInspector(hit);
+              renderCatalogList();
+            }
           }
         }
       }
@@ -6082,6 +6722,8 @@
     canvas.addEventListener('pointercancel', endPointer);
 
     canvas.addEventListener('dblclick', (e) => {
+      const pHit = findHitPlanet(e.clientX, e.clientY);
+      if (pHit) { enterPlanetOrbit(pHit.star, pHit.planet, pHit.index); return; }
       const hit = findHitObject(e.clientX, e.clientY);
       if (hit) warpToObject(hit);
     });
@@ -6096,14 +6738,19 @@
       state.targetLogScale = Math.max(-5.6, Math.min(10.85, state.targetLogScale + delta));
     }, { passive: false });
 
-    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode)
+    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode, Esc to exit Zen/Cinema)
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (['w', 'a', 's', 'd', 'q', 'e', 'Shift'].includes(k)) {
+      if (e.key === 'Escape') {
+        if (state.zenMode) ZenDocumentary.stop();
+        else if (state.cinemaMode) setCinemaMode(false);
+        else if (state.focusedPlanet) exitPlanetOrbit(true);
+      } else if (['w', 'a', 's', 'd', 'q', 'e', 'Shift'].includes(k)) {
         state.keys.add(k);
       } else if (k === 'h') {
-        setCinemaMode(!state.cinemaMode);
+        if (state.zenMode) ZenDocumentary.stop();
+        else setCinemaMode(!state.cinemaMode);
       } else if (e.key === ' ') {
         e.preventDefault();
         state.timePlaying = !state.timePlaying;
