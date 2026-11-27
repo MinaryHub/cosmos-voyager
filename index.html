@@ -486,13 +486,17 @@
       <span id="btn-open-label">태양 · 상세정보</span>
     </button>
 
-    <!-- Warp Transit Telemetry Overlay -->
+    <!-- Warp Transit Telemetry Overlay (Dismissible / Skip-to-Destination) -->
     <div id="warp-hud"
-      class="hidden pointer-events-none fixed top-[92px] sm:top-16 left-1/2 -translate-x-1/2 z-30 panel-glass visor-brackets border rounded-lg px-4 sm:px-5 py-2 sm:py-2.5 shadow-2xl min-w-[240px] max-w-[92vw] text-center">
-      <div class="text-[10px] uppercase tracking-[0.26em] text-[var(--primary)] font-semibold warp-pulse">
+      class="hidden pointer-events-auto fixed top-[92px] sm:top-16 left-1/2 -translate-x-1/2 z-30 panel-glass visor-brackets border rounded-lg px-4 sm:px-5 py-2 sm:py-2.5 shadow-2xl min-w-[235px] max-w-[90vw] text-center">
+      <button id="btn-close-warp-hud" type="button" title="워프 즉시 완료 / 창 닫기" aria-label="워프 창 닫기"
+        class="absolute top-1.5 right-1.5 w-6 h-6 rounded flex items-center justify-center text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/10 transition">
+        ✕
+      </button>
+      <div class="text-[10px] uppercase tracking-[0.26em] text-[var(--primary)] font-semibold warp-pulse px-4">
         ALCUBIERRE WARP DRIVE
       </div>
-      <div id="warp-dest-name" class="text-sm font-semibold text-[var(--foreground)] mt-0.5 truncate"></div>
+      <div id="warp-dest-name" class="text-sm font-semibold text-[var(--foreground)] mt-0.5 truncate px-3"></div>
       <div class="flex items-center justify-center gap-3 text-xs font-mono tabular text-[var(--muted-foreground)] mt-1">
         <span id="warp-speed-readout">0 c</span>
         <span>·</span>
@@ -2959,10 +2963,29 @@
     // =========================================================================
     // 9. WARP ENGINE & NAVIGATION ACTIONS
     // =========================================================================
+    function finishWarp() {
+      const dest = state.warp.destObj || state.focusedObj || CATALOG_MAP.get('sol');
+      const finalLog = Number.isFinite(state.warp.toLogScale) ? state.warp.toLogScale : getOptimalLogScale(dest);
+      state.warp.active = false;
+      if (dest) {
+        state.focusedObj = dest;
+        state.anchor = getDynamicPos(dest, state.simYears);
+      }
+      state.logScale = finalLog;
+      state.targetLogScale = finalLog;
+      state.prevLogScale = finalLog;
+      document.getElementById('warp-hud').classList.add('hidden');
+      updateTopLocation();
+    }
+
     function warpToObject(obj, customLogScale = null) {
       if (!obj) return;
       state.selectedObj = obj;
       updateInspector(obj, window.innerWidth < 640);
+      // On mobile/narrow tablets, close the catalog/tour drawer automatically when warping so the user sees the flight!
+      if (window.innerWidth < 768 && state.sidebarOpen) {
+        toggleSidebar(false);
+      }
 
       // If destination is outside current interior galaxy, clear interior mode
       if (state.interiorGalaxy && obj.parentGalaxy !== state.interiorGalaxy.id && obj.id !== state.interiorGalaxy.id) {
@@ -2971,6 +2994,12 @@
         document.getElementById('interior-banner').classList.add('hidden');
       }
 
+      // Self-heal state.logScale / anchor if anything ever became non-finite
+      const curLogScale = Number.isFinite(state.logScale) ? state.logScale : -4.35;
+      state.logScale = curLogScale;
+      if (!Number.isFinite(state.anchor.x)) state.anchor = { x: 0, y: 0, z: 0 };
+      if (!Number.isFinite(state.freeOffset.x)) state.freeOffset = { x: 0, y: 0, z: 0 };
+
       const fromPos = {
         x: state.anchor.x + state.freeOffset.x,
         y: state.anchor.y + state.freeOffset.y,
@@ -2978,12 +3007,13 @@
       };
       const toPos = getDynamicPos(obj, state.simYears);
       const travelDist = dist3D(fromPos, toPos);
-      const destLogScale = customLogScale !== null ? customLogScale : getOptimalLogScale(obj);
+      const rawDestScale = customLogScale !== null ? customLogScale : getOptimalLogScale(obj);
+      const destLogScale = Number.isFinite(rawDestScale) ? Math.max(-5.6, Math.min(10.85, rawDestScale)) : -4.35;
 
       // Compute peak zoom-out arc during warp so user feels cosmic travel!
       const distLog = travelDist > 1e-6 ? Math.log10(travelDist * 1.4) : destLogScale;
-      const peakLogScale = Math.min(10.8, Math.max(state.logScale, destLogScale, distLog));
-      const duration = travelDist < 1e-5 ? 900 : Math.min(2600, Math.max(1350, 1100 + Math.abs(peakLogScale - state.logScale) * 180));
+      const peakLogScale = Math.min(10.8, Math.max(curLogScale, destLogScale, distLog));
+      const duration = travelDist < 1e-5 ? 850 : Math.min(2400, Math.max(1200, 1050 + Math.abs(peakLogScale - curLogScale) * 165));
 
       state.warp = {
         active: true,
@@ -2991,11 +3021,11 @@
         duration,
         fromPos,
         toPos,
-        fromLogScale: state.logScale,
+        fromLogScale: curLogScale,
         peakLogScale,
         toLogScale: destLogScale,
         destObj: obj,
-        totalDist: travelDist
+        totalDist: Number.isFinite(travelDist) ? travelDist : 0
       };
 
       state.freeOffset = { x: 0, y: 0, z: 0 };
@@ -3111,8 +3141,10 @@
       // 1) Update warp interpolation or lock camera to moving focused object
       let warpIntensity = 0;
       if (state.warp.active) {
-        const elapsed = now - state.warp.startTime;
-        const t = Math.min(1, elapsed / state.warp.duration);
+        // Clamp elapsed >= 0 because rAF vsync timestamp `now` can slightly precede click `performance.now()`!
+        const elapsed = Math.max(0, now - state.warp.startTime);
+        const dur = Math.max(1, state.warp.duration || 1500);
+        const t = Math.max(0, Math.min(1, elapsed / dur));
         const ease = t < 0.5 ? 16 * t * t * t * t * t : 1 - Math.pow(-2 * t + 2, 5) / 2;
 
         // Track moving destination smoothly during warp
@@ -3124,17 +3156,18 @@
         state.anchor.y = state.warp.fromPos.y + (state.warp.toPos.y - state.warp.fromPos.y) * ease;
         state.anchor.z = state.warp.fromPos.z + (state.warp.toPos.z - state.warp.fromPos.z) * ease;
 
-        // Parabolic log-scale arc through peakLogScale
-        const arc = Math.sin(t * Math.PI);
+        // Parabolic log-scale arc through peakLogScale (clamp arc >= 0 so Math.pow NEVER yields NaN!)
+        const arc = Math.max(0, Math.sin(t * Math.PI));
         const baseLog = state.warp.fromLogScale + (state.warp.toLogScale - state.warp.fromLogScale) * ease;
-        state.logScale = baseLog + (state.warp.peakLogScale - baseLog) * Math.pow(arc, 0.85);
+        const nextLog = baseLog + (state.warp.peakLogScale - baseLog) * Math.pow(arc, 0.85);
+        state.logScale = Number.isFinite(nextLog) ? nextLog : state.warp.toLogScale;
         state.targetLogScale = state.logScale;
 
-        warpIntensity = Math.sin(t * Math.PI);
+        warpIntensity = arc;
 
         // Update Warp HUD telemetry
-        const remDist = state.warp.totalDist * (1 - ease);
-        const speedLyPerSec = (state.warp.totalDist / (state.warp.duration / 1000)) * (0.2 + warpIntensity * 2.2);
+        const remDist = Math.max(0, state.warp.totalDist * (1 - ease));
+        const speedLyPerSec = (state.warp.totalDist / (dur / 1000)) * (0.2 + warpIntensity * 2.2);
         const cMult = speedLyPerSec * 31557600;
         const speedStr = cMult > 1e12 ? `${(cMult / 1e12).toFixed(1)}조 c`
           : cMult > 1e8 ? `${(cMult / 1e8).toFixed(1)}억 c`
@@ -3145,14 +3178,12 @@
         document.getElementById('warp-progress-bar').style.width = `${(t * 100).toFixed(1)}%`;
 
         if (t >= 1) {
-          state.warp.active = false;
-          state.anchor = getDynamicPos(state.warp.destObj || state.focusedObj, state.simYears);
-          state.logScale = state.warp.toLogScale;
-          state.targetLogScale = state.warp.toLogScale;
-          document.getElementById('warp-hud').classList.add('hidden');
+          finishWarp();
         }
       } else {
         // Smooth damping for manual zoom & orbit + lock camera to moving focused object
+        if (!Number.isFinite(state.targetLogScale)) state.targetLogScale = -4.35;
+        if (!Number.isFinite(state.logScale)) state.logScale = state.targetLogScale;
         state.logScale += (state.targetLogScale - state.logScale) * 0.14;
         if (state.focusedObj) {
           state.anchor = getDynamicPos(state.focusedObj, state.simYears);
@@ -5705,6 +5736,7 @@
 
     document.getElementById('btn-toggle-sidebar').addEventListener('click', () => toggleSidebar());
     document.getElementById('btn-close-sidebar').addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('btn-close-warp-hud').addEventListener('click', () => finishWarp());
 
     // Mobile Collapsible Cosmic Time Speed Drawer ('배속 ▾')
     let mobileTimeDrawerOpen = false;
