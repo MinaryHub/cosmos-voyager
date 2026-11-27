@@ -127,12 +127,12 @@
     <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
       <!-- Left: Unified Catalog & Location Capsule -->
       <div class="pointer-events-auto panel-glass visor-brackets border rounded-lg flex items-center divide-x divide-[var(--border)] min-w-0">
-        <button id="btn-toggle-sidebar" title="카탈로그 열기/닫기"
-          class="px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--foreground)]/5 active:scale-95 transition flex items-center gap-1.5 shrink-0">
-          <svg class="w-3.5 h-3.5 shrink-0 opacity-85" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <button id="btn-toggle-sidebar" title="은하·별 카탈로그 열기/닫기"
+          class="px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] hover:bg-[var(--foreground)]/5 active:scale-95 transition flex items-center gap-1.5 shrink-0">
+          <svg class="w-3.5 h-3.5 shrink-0 opacity-90" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h12" />
           </svg>
-          <span class="hidden sm:inline tracking-wide">항성도</span>
+          <span class="tracking-wide font-semibold">은하·별</span>
         </button>
 
         <div class="px-3 py-1 flex items-center gap-2 min-w-0">
@@ -156,13 +156,13 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
           </svg>
           <input id="search-input" type="text" autocomplete="off"
-            placeholder="별·은하 검색 (시리우스, 베텔게우스, M31, NGC 1300...)"
+            placeholder="별·은하 빠른 선택 또는 검색 (M31, 시리우스, NGC...)"
             class="w-full bg-transparent text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/80 outline-none" />
           <button id="btn-clear-search" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1" aria-label="검색 지우기">✕</button>
         </div>
-        <!-- Instant Search Results Dropdown -->
+        <!-- Instant Search & Quick-Pick Dropdown -->
         <div id="search-dropdown"
-          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-2xl max-h-72 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
+          class="hidden absolute left-0 right-0 mt-1.5 panel-glass border rounded-lg shadow-2xl max-h-80 overflow-y-auto cosmos-scroll z-50 divide-y divide-[var(--border)]">
         </div>
       </div>
 
@@ -187,7 +187,7 @@
 
     <!-- Left Collapsible Catalog & Tour Sidebar -->
     <aside id="sidebar-panel"
-      class="fixed top-[56px] sm:top-[58px] bottom-[108px] left-2.5 sm:left-3.5 z-20 w-[calc(100vw-20px)] sm:w-72 panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
+      class="fixed top-[98px] sm:top-[58px] bottom-[108px] left-2.5 sm:left-3.5 z-20 w-[calc(100vw-20px)] sm:w-72 panel-glass visor-brackets border rounded-lg shadow-2xl flex flex-col overflow-hidden transition-transform duration-200 ease-out">
       <!-- Mode Tabs: Catalog / Tours / History -->
       <div class="flex border-b border-[var(--border)] text-xs font-medium shrink-0">
         <button data-side-tab="catalog" class="side-tab-btn flex-1 py-2.5 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)]">
@@ -2779,8 +2779,16 @@
 
       // Screen hit targets (populated each frame for click/hover)
       screenHits: [],
+      labelHits: [],
       time: 0
     };
+
+    // Iconic bright stars, galaxies, nebulae & black holes projected onto the celestial sky-dome so users can click them directly from anywhere in space!
+    const SKY_LANDMARK_IDS = new Set([
+      'proxima', 'alpha-cen', 'sirius', 'vega', 'betelgeuse', 'rigel',
+      'arcturus', 'polaris', 'antares', 'deneb', 'vy-cma', 'stephenson2-18',
+      'milky-way', 'm31', 'lmc', 'm33', 'm51', 'm104', 'm87', 'sgr-a', 'm42', 'ton618'
+    ]);
 
     // Pre-rendered glow sprite cache for crisp 60fps rendering
     const GLOW_SPRITES = new Map();
@@ -3380,7 +3388,9 @@
         // Scale visibility filtering so the cosmos stays uncluttered and physically coherent
         const isFocusOrSelect = (state.focusedObj && obj.id === state.focusedObj.id) ||
                                 (state.selectedObj && obj.id === state.selectedObj.id);
-        if (!isFocusOrSelect) {
+        const isSkyLandmark = SKY_LANDMARK_IDS.has(obj.id) &&
+                              !(obj.id === 'milky-way' && state.logScale < 3.6);
+        if (!isFocusOrSelect && !isSkyLandmark) {
           if (obj.cat === 'star' && !obj.parentGalaxy && state.logScale > 5.3) continue;
           if (obj.parentGalaxy && state.logScale > 5.8) continue;
           if (obj.cat === 'nebula' && state.logScale > 5.4) continue;
@@ -3388,17 +3398,31 @@
           if (obj.cat === 'deep' && state.logScale < 6.8) continue;
         }
 
-        // If object is very far outside viewRadius, project onto sky direction only if prominent
+        // If object is very far outside viewRadius, project iconic landmarks onto their true 3D celestial sky-dome direction!
         let proj = null;
         let isSkyProj = false;
         if (d > viewRadius * 28 && !isFocusOrSelect) {
           if (obj.cat === 'galaxy' && state.logScale >= 4.2) {
             proj = projectRel(rx, ry, rz, basis, camDist, focal, cx, cy);
+          } else if (isSkyLandmark && d > 1e-4) {
+            const sp = projectDirection(rx / d, ry / d, rz / d, basis, focal, cx, cy);
+            if (sp) {
+              proj = { x: sp.x, y: sp.y, z: 1e15, scale: 0 };
+              isSkyProj = true;
+            }
           } else {
             continue;
           }
         } else {
           proj = projectRel(rx, ry, rz, basis, camDist, focal, cx, cy);
+          // If selected object is far beyond clip plane, still project it onto sky-dome so it's visible & clickable
+          if (!proj && isFocusOrSelect && d > 1e-4) {
+            const sp = projectDirection(rx / d, ry / d, rz / d, basis, focal, cx, cy);
+            if (sp) {
+              proj = { x: sp.x, y: sp.y, z: 1e15, scale: 0 };
+              isSkyProj = true;
+            }
+          }
         }
 
         if (!proj) continue;
@@ -3412,14 +3436,64 @@
 
       // 7) Render Galaxies, Black Holes, Nebulae, Stars & Build Hit Table
       state.screenHits = [];
+      state.labelHits = [];
       const labelsToDraw = [];
 
       for (let i = 0; i < renderItems.length; i++) {
         const item = renderItems[i];
-        const { obj, dyn, proj, rx, ry, rz, d } = item;
+        const { obj, dyn, proj, rx, ry, rz, d, isSkyProj } = item;
         const isSelected = state.selectedObj && state.selectedObj.id === obj.id;
         const isHovered = state.hoveredObj && state.hoveredObj.id === obj.id;
         const isFocused = state.focusedObj && state.focusedObj.id === obj.id;
+
+        // Distant Sky-Dome Landmark Beacon (allows selecting major stars & galaxies directly in the 3D sky from ANY zoom level!)
+        if (isSkyProj) {
+          ctx.save();
+          if (obj.cat === 'star') {
+            const hdr = getHDRStarSprite(obj.color);
+            const sr = isSelected || isHovered ? 12 : 8.5;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = isSelected || isHovered ? 0.98 : 0.78;
+            ctx.drawImage(hdr, proj.x - sr, proj.y - sr, sr * 2, sr * 2);
+          } else {
+            // Subtle optical telescope deep-sky reticle (tilted ellipse for galaxies, diamond for nebulae/BHs)
+            ctx.translate(proj.x, proj.y);
+            ctx.strokeStyle = isSelected ? '#e9be78' : isHovered ? '#ffffff' : 'rgba(155, 205, 245, 0.55)';
+            ctx.lineWidth = isSelected || isHovered ? 1.3 : 1;
+            if (obj.cat === 'galaxy') {
+              ctx.rotate(-0.45);
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 6.5, 3.2, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.moveTo(0, -5.5); ctx.lineTo(5.5, 0); ctx.lineTo(0, 5.5); ctx.lineTo(-5.5, 0);
+              ctx.closePath();
+              ctx.stroke();
+            }
+            ctx.fillStyle = obj.color || '#d8e8ff';
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          if (isSelected || isHovered) {
+            ctx.strokeStyle = isSelected ? '#e9be78' : 'rgba(220, 238, 255, 0.78)';
+            ctx.lineWidth = isSelected ? 1.4 : 1;
+            ctx.beginPath();
+            ctx.arc(proj.x, proj.y, 13, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          state.screenHits.push({ obj, x: proj.x, y: proj.y, r: 24 });
+          if (state.showLabels) {
+            const priority = isSelected ? 1000 : isHovered ? 950 : (obj.cat === 'galaxy' ? 42 : 36);
+            labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: 11, priority, isSelected, isHovered, isFocused: false, isSky: true });
+          }
+          continue;
+        }
 
         // Visual angular radius on screen
         const trueScreenR = (obj.radiusLy || 1) * proj.scale;
@@ -3584,22 +3658,25 @@
           }
         }
 
-        // Register clickable hit region
+        // Register generous touch/mouse clickable hit region (covers full galaxy disks too!)
+        const hitR = obj.cat === 'galaxy' && trueScreenR > 16
+          ? Math.max(24, Math.min(85, trueScreenR * 0.72))
+          : Math.max(22, Math.min(44, spriteRadius + 10));
         state.screenHits.push({
           obj,
           x: proj.x,
           y: proj.y,
-          r: Math.max(14, Math.min(34, spriteRadius + 6))
+          r: hitR
         });
 
         // Queue smart non-overlapping labels
         if (state.showLabels) {
           const priority = isSelected ? 1000 : isHovered ? 950 : isFocused ? 900 : (obj.parentGalaxy ? 20 : 100) - Math.log10(d + 1);
-          labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: spriteRadius + 6, priority, isSelected, isFocused });
+          labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: spriteRadius + 7, priority, isSelected, isHovered, isFocused, isSky: false });
         }
       }
 
-      // 8) Draw Non-Overlapping Labels
+      // 8) Draw Non-Overlapping Clickable Labels (tapping ANY label selects that star/galaxy!)
       if (state.showLabels && labelsToDraw.length > 0) {
         labelsToDraw.sort((a, b) => b.priority - a.priority);
         const occupied = [];
@@ -3607,15 +3684,15 @@
         ctx.textBaseline = 'middle';
         let drawn = 0;
 
-        for (let i = 0; i < labelsToDraw.length && drawn < 38; i++) {
+        for (let i = 0; i < labelsToDraw.length && drawn < 42; i++) {
           const lb = labelsToDraw[i];
           const text = lb.obj.kr;
           const tw = ctx.measureText(text).width;
           const lx = lb.x + lb.offset;
           const ly = lb.y;
-          const box = { x1: lx - 4, y1: ly - 9, x2: lx + tw + 6, y2: ly + 9 };
+          const box = { x1: lx - 5, y1: ly - 10, x2: lx + tw + 7, y2: ly + 10 };
 
-          if (!lb.isSelected && !lb.isFocused) {
+          if (!lb.isSelected && !lb.isFocused && !lb.isHovered) {
             let collides = false;
             for (let j = 0; j < occupied.length; j++) {
               const o = occupied[j];
@@ -3628,8 +3705,28 @@
           }
 
           occupied.push(box);
+          state.labelHits.push({
+            obj: lb.obj,
+            x1: box.x1 - 4,
+            y1: box.y1 - 4,
+            x2: box.x2 + 4,
+            y2: box.y2 + 4
+          });
           drawn++;
-          ctx.fillStyle = lb.isSelected ? '#f5d293' : lb.isFocused ? '#ffffff' : 'rgba(220, 232, 248, 0.78)';
+
+          if (lb.isHovered || lb.isSelected) {
+            ctx.fillStyle = lb.isSelected ? 'rgba(10, 16, 28, 0.78)' : 'rgba(12, 20, 34, 0.68)';
+            ctx.strokeStyle = lb.isSelected ? 'rgba(233, 190, 120, 0.55)' : 'rgba(170, 210, 245, 0.42)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect
+              ? ctx.roundRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1, 4)
+              : ctx.rect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = lb.isSelected ? '#f5d293' : lb.isHovered ? '#ffffff' : lb.isFocused ? '#ffffff' : lb.isSky ? 'rgba(175, 212, 245, 0.74)' : 'rgba(220, 232, 248, 0.82)';
           ctx.fillText(text, lx, ly);
         }
       }
@@ -5381,11 +5478,63 @@
     const searchDropdown = document.getElementById('search-dropdown');
     const btnClearSearch = document.getElementById('btn-clear-search');
 
-    function updateSearchDropdown(query) {
+    const QUICK_PICK_GROUPS = [
+      { title: '대표 은하', ids: ['milky-way', 'm31', 'm51', 'm104', 'm87', 'lmc', 'jades-z14'] },
+      { title: '대표 항성', ids: ['sol', 'proxima', 'sirius', 'betelgeuse', 'rigel', 'vega', 'stephenson2-18'] },
+      { title: '블랙홀 · 성운', ids: ['sgr-a', 'm42', 'cygx1', 'm1', 'ton618'] }
+    ];
+
+    function renderQuickPickDropdown() {
+      const frag = document.createDocumentFragment();
+      QUICK_PICK_GROUPS.forEach(group => {
+        const sec = document.createElement('div');
+        sec.className = 'px-3 py-2 space-y-1.5';
+        const heading = document.createElement('div');
+        heading.className = 'text-[10px] font-semibold tracking-[0.14em] uppercase text-[var(--muted-foreground)]';
+        heading.textContent = group.title;
+        sec.appendChild(heading);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-wrap gap-1.5';
+        group.ids.forEach(id => {
+          const obj = CATALOG_MAP.get(id);
+          if (!obj) return;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--foreground)]/[0.04] hover:bg-[var(--primary)]/20 hover:border-[var(--primary)]/50 text-[11px] text-[var(--foreground)] flex items-center gap-1.5 transition';
+          chip.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${obj.color}"></span><span>${obj.kr}</span>`;
+          chip.addEventListener('click', () => {
+            warpToObject(obj);
+            searchDropdown.classList.add('hidden');
+            searchInput.blur();
+          });
+          wrap.appendChild(chip);
+        });
+        sec.appendChild(wrap);
+        frag.appendChild(sec);
+      });
+
+      const footerBtn = document.createElement('button');
+      footerBtn.type = 'button';
+      footerBtn.className = 'w-full text-left px-3 py-2 text-[11px] font-medium text-[var(--primary)] hover:bg-[var(--foreground)]/[0.05] flex items-center justify-between transition';
+      footerBtn.innerHTML = '<span>전체 은하 · 별 카탈로그 목록 열기</span><span>→</span>';
+      footerBtn.addEventListener('click', () => {
+        searchDropdown.classList.add('hidden');
+        toggleSidebar(true);
+      });
+      frag.appendChild(footerBtn);
+
+      searchDropdown.innerHTML = '';
+      searchDropdown.appendChild(frag);
+      searchDropdown.classList.remove('hidden');
+    }
+
+    function updateSearchDropdown(query, showQuickOnEmpty = false) {
       const q = query.trim().toLowerCase();
       btnClearSearch.classList.toggle('hidden', !q);
       if (!q) {
-        searchDropdown.classList.add('hidden');
+        if (showQuickOnEmpty) renderQuickPickDropdown();
+        else searchDropdown.classList.add('hidden');
         return;
       }
 
@@ -5459,7 +5608,8 @@
       searchDropdown.classList.remove('hidden');
     }
 
-    searchInput.addEventListener('input', (e) => updateSearchDropdown(e.target.value));
+    searchInput.addEventListener('focus', () => updateSearchDropdown(searchInput.value, true));
+    searchInput.addEventListener('input', (e) => updateSearchDropdown(e.target.value, true));
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         const q = searchInput.value.trim();
@@ -5481,7 +5631,7 @@
     });
     btnClearSearch.addEventListener('click', () => {
       searchInput.value = '';
-      updateSearchDropdown('');
+      updateSearchDropdown('', true);
       searchInput.focus();
     });
     document.addEventListener('click', (e) => {
@@ -5704,6 +5854,7 @@
     // 12. POINTER, TOUCH, WHEEL & KEYBOARD CONTROLS
     // =========================================================================
     function findHitObject(x, y) {
+      // 1) Check direct object/galaxy disk hit circles (nearest center wins)
       let best = null, bestD = Infinity;
       for (let i = state.screenHits.length - 1; i >= 0; i--) {
         const h = state.screenHits[i];
@@ -5713,7 +5864,16 @@
           best = h.obj;
         }
       }
-      return best;
+      if (best) return best;
+
+      // 2) Check clickable rendered label bounding boxes (so tapping ANY star/galaxy name works!)
+      for (let i = 0; i < state.labelHits.length; i++) {
+        const lh = state.labelHits[i];
+        if (x >= lh.x1 && x <= lh.x2 && y >= lh.y1 && y <= lh.y2) {
+          return lh.obj;
+        }
+      }
+      return null;
     }
 
     const activePointers = new Map();
@@ -5778,13 +5938,21 @@
     function endPointer(e) {
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) lastPinchDist = null;
-      if (state.dragging && state.dragDist < 6) {
+      // Generous 12px tolerance so mobile touch taps never get dropped as micro-drags
+      if (state.dragging && state.dragDist < 12) {
         const hit = findHitObject(e.clientX, e.clientY);
         if (hit) {
-          state.selectedObj = hit;
-          SpaceAudio.playSelect(hit.cat === 'star' ? 580 : hit.cat === 'bh' ? 280 : 440);
-          updateInspector(hit);
-          renderCatalogList();
+          const alreadySelected = state.selectedObj && state.selectedObj.id === hit.id;
+          const isDifferentFocus = !state.focusedObj || state.focusedObj.id !== hit.id;
+          if (alreadySelected && isDifferentFocus) {
+            // 2nd tap on an already-selected sky star/galaxy immediately warps right to it!
+            warpToObject(hit);
+          } else {
+            state.selectedObj = hit;
+            SpaceAudio.playSelect(hit.cat === 'star' ? 580 : hit.cat === 'bh' ? 280 : 440);
+            updateInspector(hit);
+            renderCatalogList();
+          }
         }
       }
       state.dragging = false;
