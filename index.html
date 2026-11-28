@@ -2630,8 +2630,9 @@
       const yr = 2026 + tYears;
       const absT = Math.abs(tYears);
       if (absT < 5000) {
+        // Astronomical year numbering: year 0 = 1 BC, year -1 = 2 BC (there is no AD 0)
         const rounded = Math.round(yr);
-        return rounded >= 0 ? `AD ${rounded.toLocaleString()}` : `BC ${Math.abs(rounded).toLocaleString()}`;
+        return rounded >= 1 ? `AD ${rounded.toLocaleString()}` : `BC ${(1 - rounded).toLocaleString()}`;
       }
       const sign = tYears >= 0 ? '+' : '-';
       if (absT < 1e6) return `${sign}${(absT / 1e4).toFixed(1)}만 년`;
@@ -2639,12 +2640,30 @@
       return `${sign}${(absT / 1e8).toFixed(2)}억 년`;
     }
 
+    const TIME_BOUNDS = { min: -1.36e10, max: 2.8e10 };
+    const DAY_RATE = 1 / 365.25;
+
     function getRecommendedTimeRate(logScale) {
+      // Close planetary orbit: ~1 day/s so the planet glides gracefully instead of whipping round its star
+      if (state.focusedPlanet) return DAY_RATE;
       if (logScale < -2.2) return 0.083333; // 1 month/s — see planets & moons orbit smoothly
       if (logScale < 2.6) return 10000;     // 10k yr/s — see real Gaia stellar proper motion
       if (logScale < 5.4) return 10000000;  // 10 Myr/s — see Milky Way spiral rotation
       if (logScale < 7.2) return 100000000; // 100 Myr/s — see Andromeda 4.5 Gyr collision!
       return 1000000000;                    // 1 Gyr/s — see Hubble expansion across cosmic web!
+    }
+
+    // Human-readable simulation speed, e.g. "1일/s", "1개월/s", "1천만년/s"
+    function formatTimeRate(rate) {
+      const r = Math.abs(rate);
+      const n = (v) => String(Math.round(v * 10) / 10);
+      if (r < 0.02) return `${Math.max(1, Math.round(r * 365.25))}일/s`;
+      if (r < 0.9) return `${Math.max(1, Math.round(r * 12))}개월/s`;
+      if (r >= 1e8) return `${n(r / 1e8)}억년/s`;
+      if (r >= 1e7) return `${n(r / 1e7)}천만년/s`;
+      if (r >= 1e4) return `${n(r / 1e4)}만년/s`;
+      if (r >= 1e3) return `${n(r / 1e3)}천년/s`;
+      return `${n(r)}년/s`;
     }
 
     // =========================================================================
@@ -4555,8 +4574,9 @@
       state.targetLogScale = -5.25;
       state.arrivalSweep = 0.85;
       // Slow down time smoothly so planet glides gracefully while orbiting up close
+      // (getRecommendedTimeRate keeps ~1 day/s for as long as the orbit lock lasts)
       if (state.autoTimeRate) {
-        state.timeRate = 0.00274; // ~1 day/sec
+        state.timeRate = DAY_RATE;
         syncTimeButtons();
       }
       const bar = document.getElementById('planet-orbit-bar');
@@ -4763,8 +4783,17 @@
           syncTimeButtons();
         }
       }
-      if (state.timePlaying) {
-        state.simYears = Math.max(-1.36e10, Math.min(2.8e10, state.simYears + dtSec * state.timeRate * state.timeDir));
+      // Cosmic time is frozen in warp transit (otherwise a 2 s warp from cosmic scale skips ~2 Gyr), and uses its own
+      // wider frame-delta clamp so the labelled rate stays true even on slow devices (< 20 fps).
+      const timeDt = Math.min(0.25, Math.max(0, rawFrameMs * 0.001));
+      if (state.timePlaying && !state.warp.active) {
+        const next = state.simYears + timeDt * state.timeRate * state.timeDir;
+        state.simYears = Math.max(TIME_BOUNDS.min, Math.min(TIME_BOUNDS.max, next));
+        if (next <= TIME_BOUNDS.min || next >= TIME_BOUNDS.max) {
+          state.timePlaying = false;
+          syncTimeButtons();
+          showToast(next <= TIME_BOUNDS.min ? '시뮬레이션 시간의 시작(빅뱅 직후)에 도달해 일시정지했습니다' : '시뮬레이션 시간의 끝(+280억 년)에 도달해 일시정지했습니다');
+        }
       }
       updateTimeHUD();
 
@@ -7036,6 +7065,7 @@
       autoBtn.classList.toggle('bg-[var(--primary)]', state.autoTimeRate);
       autoBtn.classList.toggle('text-[var(--primary-foreground)]', state.autoTimeRate);
       autoBtn.classList.toggle('text-[var(--primary)]', !state.autoTimeRate);
+      autoBtn.textContent = state.autoTimeRate ? `자동 · ${formatTimeRate(state.timeRate)}` : '자동배속';
 
       let bestBtn = null, bestRatio = Infinity;
       document.querySelectorAll('.time-rate-btn').forEach(btn => {
@@ -8032,8 +8062,13 @@
     });
 
     // Cosmic Time Engine Controls
+    function resumeFromTimeBound() {
+      if (state.simYears <= TIME_BOUNDS.min && state.timeDir < 0) state.timeDir = 1;
+      if (state.simYears >= TIME_BOUNDS.max && state.timeDir > 0) state.timeDir = -1;
+    }
     document.getElementById('btn-time-play').addEventListener('click', () => {
       state.timePlaying = !state.timePlaying;
+      if (state.timePlaying) resumeFromTimeBound();
       syncTimeButtons();
     });
     document.getElementById('btn-time-rev').addEventListener('click', () => {
@@ -8059,6 +8094,7 @@
         state.autoTimeRate = false;
         state.timeRate = parseFloat(btn.dataset.rate);
         state.timePlaying = true;
+        resumeFromTimeBound();
         syncTimeButtons();
       });
     });
@@ -8267,6 +8303,7 @@
       } else if (e.key === ' ') {
         e.preventDefault();
         state.timePlaying = !state.timePlaying;
+        if (state.timePlaying) resumeFromTimeBound();
         syncTimeButtons();
       } else if (e.key === 'Enter' && state.selectedObj) {
         warpToObject(state.selectedObj);
