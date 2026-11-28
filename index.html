@@ -2952,6 +2952,1050 @@
     }
 
     // =========================================================================
+    // 7D. GPU DEEP-SKY ENGINE (WebGL) — procedural Milky Way panorama, magnitude-true 3D starfield,
+    //     Hubble-deep-field galaxies, ray-traced Schwarzschild black holes & photographic galaxy/nebula textures.
+    //     Rendered into an off-DOM WebGL canvas and composited into the 2D scene (falls back to 2D if unavailable).
+    // =========================================================================
+    const CosmicGL = (() => {
+      const api = { ok: false, canvas: null, quality: 2 };
+      const glCanvas = document.createElement('canvas');
+      glCanvas.width = 4; glCanvas.height = 4;
+      let gl = null;
+      try {
+        const opts = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+        gl = glCanvas.getContext('webgl', opts) || glCanvas.getContext('experimental-webgl', opts);
+      } catch (e) { gl = null; }
+      if (!gl) return api;
+      if (/[?&]gfx=(lite|off|2d)/.test(location.search)) return api;
+
+      let rendererName = '';
+      try {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg) rendererName = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      } catch (e) { /* ignore */ }
+      const SOFTWARE_GL = /swiftshader|llvmpipe|software|basic render/i.test(rendererName) && !/[?&]gfx=high/.test(location.search);
+      const SMALL_SCREEN = Math.min(screen.width || 1024, screen.height || 768) < 600;
+      const LOW_END = SOFTWARE_GL || SMALL_SCREEN || (navigator.hardwareConcurrency || 8) <= 4;
+      const HIGHP = (() => { try { return gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT).precision > 0; } catch (e) { return false; } })();
+      const PREC = (HIGHP ? 'precision highp float;\n' : 'precision mediump float;\n');
+      const POINT_MAX = (() => { try { return gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1] || 64; } catch (e) { return 64; } })();
+      const MAX_TEX = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
+      const MAX_CUBE = gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE) || 1024;
+
+      // ---------------------------------------------------------------------
+      // Shared GLSL: hashing, value noise, fBm & ridged multifractal
+      // ---------------------------------------------------------------------
+      const NOISE = `
+        float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
+        float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+        float vnoise(vec3 p) {
+          vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          float a = hash13(i), b = hash13(i + vec3(1.0, 0.0, 0.0)), c = hash13(i + vec3(0.0, 1.0, 0.0)), d = hash13(i + vec3(1.0, 1.0, 0.0));
+          float e = hash13(i + vec3(0.0, 0.0, 1.0)), f1 = hash13(i + vec3(1.0, 0.0, 1.0)), g = hash13(i + vec3(0.0, 1.0, 1.0)), h = hash13(i + vec3(1.0, 1.0, 1.0));
+          return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, f1, f.x), mix(g, h, f.x), f.y), f.z);
+        }
+        const mat3 NROT = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.48, 0.64);
+        float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vnoise(p); p = NROT * p * 2.03 + 0.17; a *= 0.5; } return s; }
+        float fbm4(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = NROT * p * 2.07 + 0.31; a *= 0.5; } return s * 1.067; }
+        float ridged(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { float n = 1.0 - abs(vnoise(p) * 2.0 - 1.0); s += a * n * n; p = NROT * p * 2.11 + 0.53; a *= 0.5; } return s; }
+      `;
+
+      // Galactic-frame panorama (x → galactic centre, z → galactic north pole)
+      const SKY_MODEL = `
+        uniform vec3 uLMC; uniform vec3 uSMC; uniform vec3 uM31;
+        float blob(vec3 g, vec3 c, float s) { float d = max(0.0, 1.0 - dot(g, c)); return exp(-d / (s * s * 0.5)); }
+        vec3 galacticSky(vec3 g) {
+          float b = asin(clamp(g.z, -1.0, 1.0));
+          float l = atan(g.y, g.x);
+          float cl = cos(l);
+          float warp = 0.018 * sin(l * 1.0 + 0.7) + 0.012 * sin(l * 2.7 + 2.1);
+          float bw = b - warp;
+          float clump = fbm(g * 5.0 + 3.7);
+          float fine = fbm(g * 22.0 + 11.3);
+          float grain = vnoise(g * 420.0) * 0.6 + vnoise(g * 150.0) * 0.4;
+          float inner = pow(0.5 + 0.5 * cl, 1.7);
+          float thinH = 0.030 + 0.024 * inner;
+          float thin = exp(-abs(bw) / thinH);
+          float thick = exp(-abs(bw) / 0.13);
+          float lonProf = 0.22 + 0.90 * inner;
+          float bulge = exp(-pow(l / 0.24, 2.0) - pow(b / 0.13, 2.0));
+          float bulgeCore = exp(-pow(l / 0.09, 2.0) - pow(b / 0.055, 2.0));
+
+          float starClouds = (thin * 1.10 + thick * 0.07) * lonProf * (0.22 + 1.45 * clump * clump) * (0.62 + 0.76 * fine);
+          vec3 diskCol = mix(vec3(0.66, 0.74, 0.92), vec3(1.0, 0.88, 0.72), smoothstep(-0.3, 0.9, cl));
+          vec3 col = diskCol * starClouds * 0.52;
+          col += vec3(1.0, 0.80, 0.56) * (bulge * 0.42 + bulgeCore * 0.55) * (0.6 + 0.8 * clump);
+          col *= 0.82 + 0.36 * grain * smoothstep(0.0, 0.4, thin + bulge);
+
+          // Interstellar dust: Great Rift, Coalsack-like knots & filamentary lanes (blue light absorbed most → reddening)
+          float dustLayer = exp(-abs(b - 0.6 * warp + 0.008 - 0.012 * sin(l * 3.1 + 0.4)) / 0.040);
+          float rift = 0.45 + 1.35 * (1.0 - smoothstep(0.25, 2.3, abs(l)));
+          float dn = fbm(g * 11.0 + vec3(3.1, 1.7, 9.2));
+          float fil = ridged(g * 19.0 + vec3(7.0, 2.0, 5.0));
+          float tau = dustLayer * rift * (smoothstep(0.40, 0.68, dn) * 2.2 + pow(fil, 3.0) * 1.6);
+          tau += exp(-abs(b) / 0.10) * smoothstep(0.60, 0.78, fbm(g * 6.0 + 21.0)) * pow(fil, 2.0) * 1.2;
+          col *= exp(-tau * vec3(0.92, 1.10, 1.38));
+
+          // Emission (H-alpha HII regions), O-III wisps & faint high-latitude galactic cirrus
+          float hiiN = fbm(g * 13.0 + 41.0);
+          float hii = smoothstep(0.60, 0.82, hiiN) * exp(-abs(b) / 0.055) * (0.4 + 0.6 * lonProf);
+          col += vec3(0.95, 0.20, 0.34) * hii * 0.42 * (0.6 + 0.8 * fine);
+          float oiii = smoothstep(0.66, 0.86, fbm(g * 10.0 + 63.0)) * exp(-abs(b) / 0.09);
+          col += vec3(0.20, 0.58, 0.80) * oiii * 0.10;
+          float cirrus = smoothstep(0.52, 0.86, fbm(g * 3.2 + 90.0)) * (1.0 - thin);
+          col += vec3(0.32, 0.34, 0.44) * cirrus * 0.012;
+          float halo = exp(-abs(b) / 0.45);
+          col += vec3(0.07, 0.075, 0.095) * halo * 0.05;
+
+          // Magellanic Clouds & a whisper of Andromeda
+          float lmcN = fbm(g * 150.0 + 3.0);
+          col += vec3(0.80, 0.82, 0.95) * blob(g, uLMC, 0.050) * (0.15 + 1.6 * lmcN * lmcN) * 0.075;
+          col += vec3(1.0, 0.35, 0.50) * blob(g, uLMC, 0.030) * smoothstep(0.62, 0.8, fbm(g * 90.0 + 8.0)) * 0.05;
+          col += vec3(0.80, 0.82, 0.95) * blob(g, uSMC, 0.028) * (0.2 + 1.4 * pow(fbm(g * 170.0 + 5.0), 2.0)) * 0.05;
+          col += vec3(1.0, 0.88, 0.70) * blob(g, uM31, 0.010) * 0.30;
+          return col;
+        }
+        // Large-scale structure: filaments, knots & voids of the cosmic web (sampled in the world frame)
+        float cosmicWeb(vec3 d) {
+          vec3 p = d * 2.3 + 40.0;
+          vec3 q = p + 0.65 * vec3(fbm4(p * 0.8), fbm4(p * 0.8 + 3.3), fbm4(p * 0.8 + 7.1));
+          float r = ridged(q);
+          float f = pow(clamp(r * 1.2 - 0.2, 0.0, 1.0), 3.0);
+          float knots = smoothstep(0.70, 0.95, r) * fbm4(q * 3.0);
+          return clamp(f * (0.35 + 0.9 * fbm4(q * 2.0)) + knots * 0.9, 0.0, 1.0);
+        }
+      `;
+
+      const SKY_FN = `
+        uniform samplerCube uSky;
+        uniform vec3 uGU; uniform vec3 uGV; uniform vec3 uGA; uniform vec3 uHostDir;
+        uniform float uBand; uniform float uEllip; uniform float uWeb;
+        vec3 skyRadiance(vec3 d) {
+          vec3 g = vec3(dot(d, uGU), dot(d, uGV), dot(d, uGA));
+          vec3 s = textureCube(uSky, g).rgb;
+          vec3 col = pow(s, vec3(2.2)) * uBand;
+          if (uWeb > 0.003) {
+            float web = textureCube(uSky, d).a;
+            col += (vec3(0.20, 0.28, 0.60) * web * 0.020 + vec3(0.62, 0.42, 0.85) * web * web * web * 0.030) * uWeb;
+          }
+          float ch = max(dot(d, uHostDir), 0.0);
+          col += vec3(0.80, 0.62, 0.42) * uEllip * (0.010 + 0.05 * pow(ch, 3.0) + 0.06 * pow(ch, 28.0));
+          col += vec3(0.0010, 0.0014, 0.0028);
+          return col;
+        }
+      `;
+
+      const QUAD_VS = `
+        attribute vec2 aPos; varying vec2 vUv;
+        void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+      `;
+
+      const BAKE_FS = PREC + NOISE + SKY_MODEL + `
+        uniform float uFace; uniform float uSize;
+        vec3 faceDir(vec2 st) {
+          if (uFace < 0.5) return vec3(1.0, -st.y, -st.x);
+          if (uFace < 1.5) return vec3(-1.0, -st.y, st.x);
+          if (uFace < 2.5) return vec3(st.x, 1.0, st.y);
+          if (uFace < 3.5) return vec3(st.x, -1.0, -st.y);
+          if (uFace < 4.5) return vec3(st.x, -st.y, 1.0);
+          return vec3(-st.x, -st.y, -1.0);
+        }
+        void main() {
+          vec2 st = (gl_FragCoord.xy / uSize) * 2.0 - 1.0;
+          vec3 g = normalize(faceDir(st));
+          vec3 col = galacticSky(g);
+          col = 1.0 - exp(-col * 1.05);
+          col = pow(col, vec3(1.0 / 2.2));
+          col += (hash12(gl_FragCoord.xy + uFace * 91.7) - 0.5) / 255.0;
+          gl_FragColor = vec4(col, cosmicWeb(g));
+        }
+      `;
+
+      const SKY_FS = PREC + NOISE + SKY_FN + `
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform float uFocal; uniform float uH; uniform float uPx;
+        uniform float uWarp; uniform float uTime;
+        void main() {
+          vec2 p = gl_FragCoord.xy / uPx;
+          float sx = p.x, sy = uH - p.y;
+          vec3 d = normalize(uF + ((sx - uC.x) / uFocal) * uR - ((sy - uC.y) / uFocal) * uU);
+          vec3 col = skyRadiance(d);
+          // Relativistic warp: forward sky blueshifts & brightens, periphery dims & reddens
+          float fwd = clamp(dot(d, uF), 0.0, 1.0);
+          col *= mix(vec3(1.0), mix(vec3(1.25, 0.55, 0.40), vec3(0.85, 1.25, 1.65), pow(fwd, 6.0)), uWarp) * (1.0 - 0.55 * uWarp);
+          col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+          col += (hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * (2.2 / 255.0);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // Magnitude-true point-spread-function starfield
+      const STAR_VS = PREC + `
+        attribute vec3 aDir; attribute vec3 aCol; attribute vec2 aMS;
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform vec3 uGU; uniform vec3 uGV; uniform vec3 uGA;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt;
+        varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
+        void main() {
+          vec3 d = aDir.x * uGU + aDir.y * uGV + aDir.z * uGA;
+          float cz = dot(d, uF);
+          if (cz < 0.03) { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vB = 0.0; vCol = vec3(0.0); vHalf = 1.0; vCore = 1.0; vHalo = 0.0; vSpike = 0.0; return; }
+          float sx = uC.x + dot(d, uR) / cz * uFocal;
+          float sy = uC.y - dot(d, uU) / cz * uFocal;
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
+          float m = aMS.x; float sd = aMS.y;
+          float tw = 1.0 + 0.30 * smoothstep(0.30, 0.75, m) * sin(uTime * (1.9 + sd * 4.3) + sd * 61.0) * sin(uTime * (0.7 + sd * 1.7) + sd * 17.0);
+          tw *= 1.0 + 0.10 * (1.0 - smoothstep(0.1, 0.4, m)) * sin(uTime * (0.8 + sd * 2.0) + sd * 33.0);
+          vB = 0.095 * exp(m * 3.5) * uAmt * tw;
+          vCore = 0.55 + 1.15 * m * m;
+          vHalo = m > 0.55 ? (3.0 + 20.0 * pow((m - 0.55) / 0.45, 1.6)) : 0.0;
+          vSpike = smoothstep(0.74, 0.95, m);
+          float hs = max(vCore * 2.6, vHalo * 1.0 + vSpike * 14.0) + 0.75;
+          hs = min(hs, uMaxPt * 0.5 / uPx);
+          vHalf = hs;
+          vCol = aCol;
+          gl_PointSize = hs * 2.0 * uPx;
+        }
+      `;
+      const STAR_FS = PREC + `
+        varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
+        void main() {
+          vec2 q = (gl_PointCoord * 2.0 - 1.0) * vHalf;
+          float r2 = dot(q, q);
+          float core = exp(-r2 / (vCore * vCore));
+          float halo = vHalo > 0.0 ? exp(-sqrt(r2) / (vHalo * 0.30)) * 0.22 + exp(-r2 / (vHalo * vHalo * 0.12)) * 0.25 : 0.0;
+          float sp = 0.0;
+          if (vSpike > 0.0) {
+            float L = vHalf * 0.95;
+            sp = (exp(-abs(q.y) / 0.55) * max(0.0, 1.0 - abs(q.x) / L) + exp(-abs(q.x) / 0.55) * max(0.0, 1.0 - abs(q.y) / L));
+            sp = sp * sp * vSpike * 0.55;
+          }
+          vec3 c = vCol * vB * (core + halo + sp) + vec3(1.0) * vB * core * core * 0.35;
+          gl_FragColor = vec4(c, 0.0);
+        }
+      `;
+
+      // Distant background galaxies (elliptical PSF smudges)
+      const GAL_VS = PREC + `
+        attribute vec3 aDir; attribute vec3 aCol; attribute vec4 aShape;
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uAmt;
+        varying vec3 vCol; varying vec4 vShape; varying float vHalf;
+        void main() {
+          float cz = dot(aDir, uF);
+          if (cz < 0.03) { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vCol = vec3(0.0); vShape = vec4(1.0); vHalf = 1.0; return; }
+          float sx = uC.x + dot(aDir, uR) / cz * uFocal;
+          float sy = uC.y - dot(aDir, uU) / cz * uFocal;
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
+          vHalf = aShape.x * 1.6 + 1.0;
+          vShape = aShape;
+          vCol = aCol * uAmt;
+          gl_PointSize = vHalf * 2.0 * uPx;
+        }
+      `;
+      const GAL_FS = PREC + `
+        varying vec3 vCol; varying vec4 vShape; varying float vHalf;
+        void main() {
+          vec2 q = (gl_PointCoord * 2.0 - 1.0) * vHalf;
+          float ca = cos(vShape.z), sa = sin(vShape.z);
+          vec2 r = vec2(ca * q.x + sa * q.y, -sa * q.x + ca * q.y);
+          r.y /= max(vShape.y, 0.15);
+          float rr = length(r) / max(vShape.x, 0.5);
+          float disk = exp(-rr * 3.2);
+          float core = exp(-rr * rr * 30.0);
+          float spiral = vShape.w > 0.5 ? (0.6 + 0.4 * sin(atan(r.y, r.x) * 2.0 - rr * 9.0)) : 1.0;
+          vec3 c = vCol * (disk * spiral * 0.55 + core * 0.9);
+          gl_FragColor = vec4(c, 0.0);
+        }
+      `;
+
+      // Ray-traced Schwarzschild black hole: null geodesics (u'' + u = 3/2 rs u²) through a thin, Keplerian,
+      // Doppler-beamed & gravitationally redshifted accretion disk, with the lensed sky behind it.
+      const BH_STEPS = LOW_END ? 110 : 190;
+      const BH_FS = PREC + NOISE + SKY_FN + `
+        varying vec2 vUv;
+        uniform vec3 uCamPos; uniform vec3 uFwd; uniform vec3 uRt; uniform vec3 uUp; uniform float uFov;
+        uniform vec3 uN; uniform vec3 uE1; uniform vec3 uE2;
+        uniform float uTime; uniform float uRin; uniform float uRout; uniform float uLum; uniform float uHot; uniform float uSeed; uniform float uStarAmt;
+        vec3 blackbody(float t) {
+          vec3 c = vec3(1.0, 0.24, 0.05);
+          c = mix(c, vec3(1.0, 0.56, 0.20), smoothstep(0.20, 0.62, t));
+          c = mix(c, vec3(1.0, 0.86, 0.66), smoothstep(0.62, 1.10, t));
+          c = mix(c, vec3(0.80, 0.88, 1.0), smoothstep(1.15, 1.95, t));
+          return c;
+        }
+        // Keplerian shear advection with two cross-faded phases so the turbulence never winds into aliasing stripes
+        float diskNoise(float rc, float phi, float tt, out float streak) {
+          float w = 1.0 / (rc * sqrt(rc));
+          float ang = phi - tt * w * 5.5 + log(rc) * 1.6;
+          vec2 cs = vec2(cos(ang), sin(ang));
+          streak = fbm4(vec3(cs * 4.5, rc * 2.1) + uSeed * 1.7 + tt * 0.01);
+          return fbm4(vec3(cs * 1.8, rc * 0.75) + uSeed);
+        }
+        vec3 diskEmit(vec3 pc, vec3 photonDir, out float a) {
+          float rc = length(pc);
+          float phi = atan(dot(pc, uE2), dot(pc, uE1));
+          const float P = 24.0;
+          float t1 = mod(uTime, P), t2 = mod(uTime + P * 0.5, P);
+          float k = abs(t1 / P * 2.0 - 1.0);
+          float s1, s2;
+          float n1 = diskNoise(rc, phi, t1, s1);
+          float n2 = diskNoise(rc, phi, t2, s2);
+          float turb = mix(n1, n2, k);
+          float streak = mix(s1, s2, k);
+          float x = rc / uRin;
+          float T = pow(1.0 / x, 0.75) * pow(max(0.0, 1.0 - sqrt(1.0 / x)), 0.25) / 0.488;
+          float dens = smoothstep(uRin * 0.97, uRin * 1.18, rc) * (1.0 - smoothstep(uRout * 0.45, uRout, rc));
+          dens *= (0.30 + 0.95 * smoothstep(0.25, 0.70, turb)) * (0.70 + 0.55 * streak);
+          vec3 v = normalize(cross(uN, pc));
+          float beta = min(0.72, sqrt(0.5 / max(rc - 1.0, 0.35)));
+          float gam = 1.0 / sqrt(1.0 - beta * beta);
+          float D = 1.0 / (gam * (1.0 - beta * dot(v, photonDir)));
+          float g = D * sqrt(max(1.0 - 1.0 / rc, 0.02));
+          float tObs = (0.30 + 0.90 * T) * g * uHot;
+          a = clamp(dens * (0.55 + 0.45 * T), 0.0, 0.92);
+          return blackbody(tObs) * (0.06 + 2.3 * pow(T, 3.2)) * pow(g, 4.0) * uLum * (0.65 + 0.7 * streak);
+        }
+        void main() {
+          vec2 q = vUv * 2.0 - 1.0;
+          float edge = 1.0 - smoothstep(0.42, 0.86, length(q));
+          vec3 dir0 = normalize(uFwd + q.x * uFov * uRt + q.y * uFov * uUp);
+          vec3 pos = uCamPos;
+          vec3 vel = dir0;
+          vec3 hv = cross(pos, vel);
+          float h2 = dot(hv, hv);
+          vec3 col = vec3(0.0);
+          float alpha = 0.0;
+          bool captured = false;
+          float prevSide = dot(pos, uN);
+          float camR = length(uCamPos);
+          for (int i = 0; i < ${BH_STEPS}; i++) {
+            float r = length(pos);
+            float dt = 0.085 * r * clamp((r - 0.7) / 3.0, 0.22, 1.0);
+            vec3 acc = -1.5 * h2 * pos / (r * r * r * r * r);
+            vel += acc * dt;
+            vec3 npos = pos + vel * dt;
+            float side = dot(npos, uN);
+            if (side * prevSide < 0.0) {
+              float tt = prevSide / (prevSide - side);
+              vec3 pc = mix(pos, npos, tt);
+              float rc = length(pc);
+              if (rc > uRin * 0.9 && rc < uRout) {
+                float a;
+                vec3 em = diskEmit(pc, -normalize(vel), a);
+                col += (1.0 - alpha) * em * a;
+                alpha += (1.0 - alpha) * a;
+              }
+            }
+            prevSide = side;
+            pos = npos;
+            float nr = length(pos);
+            if (nr < 1.0) { captured = true; break; }
+            if (nr > camR * 1.25 && dot(pos, vel) > 0.0) break;
+            if (alpha > 0.985) break;
+          }
+          if (captured) {
+            alpha = 1.0;
+          } else if (alpha < 0.985) {
+            vec3 dw = normalize(vel);
+            float dfl = acos(clamp(dot(dw, dir0), -1.0, 1.0));
+            float bgA = smoothstep(0.06, 0.40, dfl) * edge;
+            vec3 bg = skyRadiance(dw);
+            vec3 cell = floor(dw * 230.0 + uSeed);
+            vec3 fc = fract(dw * 230.0 + uSeed) - 0.5;
+            float hs = hash13(cell);
+            float st = step(0.93, hs) * exp(-dot(fc, fc) * 30.0) * (0.18 + 2.5 * pow(hash13(cell + 7.0), 8.0));
+            bg += mix(vec3(1.0, 0.82, 0.62), vec3(0.75, 0.85, 1.0), hash13(cell + 3.0)) * st * uStarAmt * 0.32;
+            col += (1.0 - alpha) * bg * bgA;
+            alpha += (1.0 - alpha) * bgA;
+          }
+          col = 1.0 - exp(-col * 1.15);
+          col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+          alpha = clamp(max(alpha, max(col.r, max(col.g, col.b))), 0.0, 1.0);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `;
+
+      // Photographic procedural galaxy (face-on disk plane) — light layer & dust-occlusion layer
+      const GALTEX_FS = PREC + NOISE + `
+        varying vec2 vUv;
+        uniform float uMorph; uniform float uArms; uniform float uPitch; uniform float uSeed; uniform float uMode; uniform float uBar; uniform vec3 uTint;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          vec3 P = vec3(p, uSeed);
+          vec2 w = p + 0.055 * vec2(fbm4(P * 3.0) - 0.5, fbm4(P * 3.0 + 7.3) - 0.5) * 2.0;
+          float rr = length(w);
+          float th = atan(w.y, w.x);
+          float n1 = fbm(vec3(w * 5.0, uSeed + 1.3));
+          float n2 = fbm(vec3(w * 16.0, uSeed + 4.1));
+          float n3 = fbm4(vec3(w * 38.0, uSeed + 8.7));
+          vec3 col = vec3(0.0);
+          float dust = 0.0;
+          float outerF = 1.0 - smoothstep(0.80, 1.0, r);
+
+          if (uMorph < 0.5 || (uMorph > 4.5 && uMorph < 5.5)) {
+            // Spiral / barred spiral (uMorph 0) & Sombrero (uMorph 5)
+            float bar = uBar * exp(-pow(abs(w.x) / 0.30, 2.0) - pow(abs(w.y) / 0.065, 2.0));
+            float lr = log(max(rr, 0.04));
+            float startR = uBar > 0.5 ? 0.26 : 0.10;
+            float armPhase = uArms * (th - lr / tan(uPitch)) + n1 * 2.2;
+            float arm = pow(0.5 + 0.5 * cos(armPhase), 1.7);
+            float armSharp = pow(0.5 + 0.5 * cos(armPhase), 5.0);
+            float lane = pow(0.5 + 0.5 * cos(armPhase + 0.70), 6.0);
+            float armMask = smoothstep(startR * 0.7, startR + 0.10, rr) * (1.0 - smoothstep(0.78, 0.98, rr));
+            float disk = exp(-rr / 0.27);
+            float bulge = exp(-pow(rr / 0.085, 0.85) * 1.6);
+            if (uMorph > 4.5) {
+              armMask *= 0.25; bulge = exp(-pow(rr / 0.16, 0.8) * 1.4) * 1.3;
+            }
+            col += vec3(1.0, 0.84, 0.62) * disk * 0.42 * (0.75 + 0.5 * n1);
+            col += mix(vec3(0.62, 0.76, 1.0), uTint, 0.25) * disk * armMask * (arm * 0.85 + armSharp * 0.9) * (0.45 + 0.9 * n2) * 1.25;
+            col += vec3(1.0, 0.90, 0.72) * bulge * 1.15;
+            col += vec3(1.0, 0.86, 0.64) * bar * 0.75 * (0.7 + 0.5 * n2);
+            float knots = smoothstep(0.66, 0.86, n3) * armSharp * armMask;
+            col += vec3(1.0, 0.30, 0.50) * knots * disk * 2.2;
+            float clusters = smoothstep(0.70, 0.92, fbm4(vec3(w * 55.0, uSeed + 2.0))) * arm * armMask;
+            col += vec3(0.70, 0.84, 1.0) * clusters * disk * 1.6;
+            float sprinkle = pow(hash12(floor(vUv * 420.0) + uSeed), 60.0) * (0.3 + arm) * outerF;
+            col += vec3(0.85, 0.9, 1.0) * sprinkle * 0.9;
+            dust = lane * armMask * smoothstep(0.38, 0.70, n2) * 1.5 * smoothstep(0.05, 0.22, rr);
+            dust += smoothstep(0.55, 0.75, fbm4(vec3(w * 9.0, uSeed + 12.0))) * disk * 0.45 * smoothstep(0.08, 0.25, rr);
+            if (uMorph > 4.5) {
+              float ring = exp(-pow((rr - 0.80) / 0.075, 2.0));
+              dust = ring * (0.9 + 0.6 * n2) * 1.8;
+              col += vec3(1.0, 0.86, 0.66) * exp(-pow((rr - 0.86) / 0.08, 2.0)) * 0.20;
+            }
+          } else if (uMorph < 1.5) {
+            // Elliptical (billboard): de Vaucouleurs r^1/4 profile + halo of globular clusters
+            float re = 0.34;
+            float I = exp(-7.67 * (pow(max(r, 0.002) / re, 0.25) - 1.0)) * 0.035;
+            col += vec3(1.0, 0.85, 0.64) * I * (0.92 + 0.16 * n1);
+            col += vec3(1.0, 0.94, 0.84) * exp(-r * r * 220.0) * 0.9;
+            float gc = pow(hash12(floor(vUv * 300.0) + uSeed), 90.0) * (1.0 - smoothstep(0.2, 0.75, r));
+            col += vec3(1.0, 0.9, 0.75) * gc * 0.8;
+          } else if (uMorph < 2.5) {
+            // Ring galaxy (Cartwheel / Hoag)
+            float ringR = 0.70;
+            float ring = exp(-pow((rr - ringR) / 0.085, 2.0)) * (0.55 + 0.9 * n2);
+            float core = exp(-pow(rr / 0.16, 1.2) * 2.2);
+            float spokes = uArms > 0.5 ? pow(0.5 + 0.5 * cos(th * 6.0 + rr * 4.0 + n1 * 2.0), 6.0) * smoothstep(0.18, 0.3, rr) * (1.0 - smoothstep(0.55, 0.68, rr)) : 0.0;
+            col += vec3(0.62, 0.78, 1.0) * ring * 1.25;
+            col += vec3(1.0, 0.36, 0.55) * smoothstep(0.62, 0.85, n3) * ring * 1.4;
+            col += vec3(1.0, 0.86, 0.62) * core * 1.3;
+            col += vec3(0.75, 0.82, 1.0) * spokes * 0.35;
+            dust = exp(-pow((rr - ringR + 0.09) / 0.04, 2.0)) * smoothstep(0.4, 0.7, n2) * 0.8;
+          } else {
+            // Irregular: clumpy star-forming knots
+            float body = 1.0 - smoothstep(0.15, 0.95, length(w * vec2(1.0, 1.35)) + 0.35 * (n1 - 0.5));
+            float clumps = pow(fbm(vec3(w * 3.2, uSeed + 30.0)), 2.2) * 2.4;
+            col += vec3(0.68, 0.80, 1.0) * body * clumps * 0.75;
+            col += vec3(1.0, 0.32, 0.52) * smoothstep(0.62, 0.82, n3) * body * 1.6;
+            col += vec3(1.0, 0.9, 0.78) * body * 0.10;
+            float sprinkle = pow(hash12(floor(vUv * 360.0) + uSeed), 50.0) * body;
+            col += vec3(0.8, 0.9, 1.0) * sprinkle;
+            dust = smoothstep(0.58, 0.78, fbm4(vec3(w * 7.0, uSeed + 40.0))) * body * 0.7;
+          }
+          col *= outerF;
+          dust *= outerF;
+          col *= exp(-dust * vec3(1.0, 1.2, 1.45));
+          col = 1.0 - exp(-col * 2.3);
+          if (uMode > 0.5) {
+            float da = clamp(dust * 0.55, 0.0, 0.85);
+            gl_FragColor = vec4(0.0, 0.0, 0.0, da);
+          } else {
+            float a = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
+            gl_FragColor = vec4(col, a);
+          }
+        }
+      `;
+
+      // JWST-style emission / planetary / supernova-remnant nebula texture
+      const NEBTEX_FS = PREC + NOISE + `
+        varying vec2 vUv;
+        uniform float uKind; uniform float uSeed; uniform float uMode;
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p);
+          vec3 P = vec3(p * 1.5, uSeed);
+          vec3 col = vec3(0.0);
+          float dust = 0.0;
+          if (uKind < 0.5) {
+            vec3 wv = vec3(fbm(P * 1.3), fbm(P * 1.3 + 5.2), fbm(P * 1.3 + 9.7)) - 0.5;
+            vec3 Q = P + 1.6 * wv;
+            vec2 ep = p * vec2(1.0, 1.25);
+            float env = 1.0 - smoothstep(0.10, 0.86, length(ep) + 0.55 * (fbm4(P * 1.7 + 3.0) - 0.5));
+            float gas = fbm(Q * 1.9);
+            float fil = ridged(Q * 2.7 + 3.0);
+            float wisps = smoothstep(0.30, 0.75, gas);
+            float ha = (pow(gas, 2.6) * 2.0 * wisps + pow(fil, 4.0) * 1.1) * env;
+            float o3 = pow(fbm(Q * 2.3 + 9.0), 2.0) * exp(-r * 3.0) * 2.4;
+            float s2 = pow(fbm(Q * 3.4 + 17.0), 3.0) * env * 1.2;
+            float dn = fbm(Q * 2.1 + 31.0);
+            dust = smoothstep(0.50, 0.64, dn) * env * smoothstep(0.08, 0.35, r);
+            float rim = (smoothstep(0.44, 0.50, dn) - smoothstep(0.50, 0.55, dn)) * env;
+            col += vec3(0.98, 0.20, 0.36) * ha * 0.72;
+            col += vec3(0.18, 0.78, 0.86) * o3 * 0.50;
+            col += vec3(0.70, 0.06, 0.14) * s2 * 0.40;
+            col += vec3(1.0, 0.70, 0.45) * rim * 0.45;
+            col += vec3(0.92, 0.96, 1.0) * (exp(-r * r * 70.0) * 0.9 + exp(-r * r * 9.0) * 0.10);
+          } else if (uKind < 1.5) {
+            vec2 e = p * vec2(1.0, 1.28);
+            float er = length(e);
+            float ang = atan(e.y, e.x);
+            float radialFil = fbm4(vec3(cos(ang) * 4.0, sin(ang) * 4.0, er * 9.0 + uSeed));
+            float shell = exp(-pow((er - 0.52) / 0.13, 2.0)) * (0.55 + 0.9 * radialFil);
+            float inner = exp(-pow(er / 0.46, 4.0));
+            float halo = exp(-pow((er - 0.78) / 0.10, 2.0)) * 0.25 * (0.4 + fbm4(P * 6.0));
+            col += vec3(1.0, 0.28, 0.32) * shell * 1.25;
+            col += vec3(1.0, 0.70, 0.40) * shell * shell * 0.35;
+            col += vec3(0.25, 0.78, 0.92) * inner * (0.65 + 0.5 * fbm4(P * 4.0)) * 0.85;
+            col += vec3(0.85, 0.30, 0.45) * halo;
+            col += vec3(1.0) * exp(-er * er * 900.0) * 1.4;
+            dust = smoothstep(0.6, 0.8, radialFil) * shell * 0.5;
+          } else {
+            vec2 e = p * vec2(1.0, 1.32);
+            float er = length(e);
+            float env = 1.0 - smoothstep(0.35, 0.95, er + 0.25 * (fbm4(P * 2.5) - 0.5));
+            vec3 Q = P + 0.9 * vec3(fbm4(P * 2.0) - 0.5, fbm4(P * 2.0 + 4.0) - 0.5, 0.0);
+            float fil = ridged(Q * 4.2);
+            col += vec3(1.0, 0.45, 0.22) * pow(fil, 3.0) * env * 1.6;
+            col += vec3(1.0, 0.25, 0.30) * pow(fil, 5.0) * env * 0.8;
+            col += vec3(0.45, 0.62, 1.0) * exp(-er * 3.2) * env * (0.6 + 0.5 * fbm4(Q * 3.0)) * 0.9;
+            col += vec3(0.9, 0.95, 1.0) * exp(-er * er * 400.0) * 1.3;
+          }
+          col *= 1.0 - smoothstep(0.86, 1.0, r);
+          dust *= 1.0 - smoothstep(0.86, 1.0, r);
+          col *= 1.0 - dust * 0.85;
+          col = 1.0 - exp(-col * 1.25);
+          if (uMode > 0.5) {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, clamp(dust * 0.75, 0.0, 0.8));
+          } else {
+            float a = clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0);
+            gl_FragColor = vec4(col, a);
+          }
+        }
+      `;
+
+      // ---------------------------------------------------------------------
+      // GL plumbing
+      // ---------------------------------------------------------------------
+      function compile(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.warn('[CosmicGL] shader compile failed:', gl.getShaderInfoLog(s));
+          gl.deleteShader(s);
+          return null;
+        }
+        return s;
+      }
+      function makeProgram(vsSrc, fsSrc, attribs) {
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        if (!vs || !fs) return null;
+        const p = gl.createProgram();
+        gl.attachShader(p, vs);
+        gl.attachShader(p, fs);
+        attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          console.warn('[CosmicGL] program link failed:', gl.getProgramInfoLog(p));
+          return null;
+        }
+        const locs = new Map();
+        return {
+          p,
+          u(name) {
+            if (!locs.has(name)) locs.set(name, gl.getUniformLocation(p, name));
+            return locs.get(name);
+          }
+        };
+      }
+
+      const progBake = makeProgram(QUAD_VS, BAKE_FS, ['aPos']);
+      const progSky = makeProgram(QUAD_VS, SKY_FS, ['aPos']);
+      const progStar = makeProgram(STAR_VS, STAR_FS, ['aDir', 'aCol', 'aMS']);
+      const progGal = makeProgram(GAL_VS, GAL_FS, ['aDir', 'aCol', 'aShape']);
+      const progBH = makeProgram(QUAD_VS, BH_FS, ['aPos']);
+      const progGalTex = makeProgram(QUAD_VS, GALTEX_FS, ['aPos']);
+      const progNebTex = makeProgram(QUAD_VS, NEBTEX_FS, ['aPos']);
+      if (!progBake || !progSky || !progStar || !progGal) return api;
+
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      function drawQuad() {
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        for (let i = 1; i < 4; i++) gl.disableVertexAttribArray(i);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      // ---------------------------------------------------------------------
+      // Galactic reference frames
+      // ---------------------------------------------------------------------
+      function frameFor(host, look) {
+        const A = host ? getGalaxyAxis(host) : MW_AXIS;
+        const c = host ? getDynamicPos(host, state.simYears) : MW_CENTER;
+        let ux = c.x - look.x, uy = c.y - look.y, uz = c.z - look.z;
+        const ad = ux * A.x + uy * A.y + uz * A.z;
+        ux -= ad * A.x; uy -= ad * A.y; uz -= ad * A.z;
+        let ul = Math.hypot(ux, uy, uz);
+        if (ul < 1e-9 * (host && host.radiusLy ? host.radiusLy : 1)) {
+          // At the galactic centre: pick any in-plane reference
+          ux = 1; uy = 0; uz = 0;
+          const d2 = ux * A.x;
+          ux -= d2 * A.x; uy -= d2 * A.y; uz -= d2 * A.z;
+          ul = Math.hypot(ux, uy, uz) || 1;
+        }
+        ux /= ul; uy /= ul; uz /= ul;
+        const vx = A.y * uz - A.z * uy;
+        const vy = A.z * ux - A.x * uz;
+        const vz = A.x * uy - A.y * ux;
+        return { U: [ux, uy, uz], V: [vx, vy, vz], A: [A.x, A.y, A.z] };
+      }
+      const MW_FRAME_SUN = frameFor(null, { x: 0, y: 0, z: 0 });
+      function toGalactic(p) {
+        const L = Math.hypot(p.x, p.y, p.z) || 1;
+        const x = p.x / L, y = p.y / L, z = p.z / L;
+        const F = MW_FRAME_SUN;
+        return [x * F.U[0] + y * F.U[1] + z * F.U[2], x * F.V[0] + y * F.V[1] + z * F.V[2], x * F.A[0] + y * F.A[1] + z * F.A[2]];
+      }
+
+      // ---------------------------------------------------------------------
+      // Bake the panoramic Milky Way cubemap (galactic frame)
+      // ---------------------------------------------------------------------
+      const CUBE = Math.min(MAX_CUBE, SOFTWARE_GL ? 256 : (LOW_END ? 512 : 1024));
+      const skyTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyTex);
+      for (let f = 0; f < 6; f++) {
+        gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA, CUBE, CUBE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      }
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.useProgram(progBake.p);
+      const lmc = CATALOG_MAP.get('lmc'), smc = CATALOG_MAP.get('smc'), m31 = CATALOG_MAP.get('m31');
+      gl.uniform3fv(progBake.u('uLMC'), lmc ? toGalactic(lmc) : [0, 0, -1]);
+      gl.uniform3fv(progBake.u('uSMC'), smc ? toGalactic(smc) : [0, 0, -1]);
+      gl.uniform3fv(progBake.u('uM31'), m31 ? toGalactic(m31) : [0, 0, 1]);
+      gl.uniform1f(progBake.u('uSize'), CUBE);
+      gl.viewport(0, 0, CUBE, CUBE);
+      gl.disable(gl.BLEND);
+      let bakeOk = true;
+      for (let f = 0; f < 6; f++) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, skyTex, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { bakeOk = false; break; }
+        gl.uniform1f(progBake.u('uFace'), f);
+        drawQuad();
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!bakeOk) return api;
+
+      // ---------------------------------------------------------------------
+      // Star catalogue (apparent-magnitude distribution N(<V) ∝ 10^0.45V, disk-concentrated)
+      // ---------------------------------------------------------------------
+      const STAR_COUNT = SOFTWARE_GL ? 9000 : (LOW_END ? 15000 : 30000);
+      const starData = new Float32Array(STAR_COUNT * 8);
+      {
+        const rng = mulberry32(8675309);
+        const pal = [[0.60, 0.72, 1.0], [0.78, 0.86, 1.0], [0.96, 0.97, 1.0], [1.0, 0.94, 0.84], [1.0, 0.82, 0.62], [1.0, 0.68, 0.48]];
+        const wts = [0.06, 0.18, 0.22, 0.22, 0.21, 0.11];
+        const Vmin = -1.5, Vmax = 8.6;
+        for (let i = 0; i < STAR_COUNT; i++) {
+          const u = Math.max(1e-7, rng());
+          const V = Math.max(Vmin, Vmax + Math.log10(u) / 0.45);
+          const m = Math.min(1, Math.max(0, (Vmax - V) / (Vmax - Vmin)));
+          let gx, gy, gz;
+          if (rng() < 0.22 + 0.50 * (1 - m)) {
+            let l;
+            do { l = (rng() * 2 - 1) * Math.PI; } while (rng() > 0.40 + 0.60 * Math.pow(0.5 + 0.5 * Math.cos(l), 1.4));
+            const b = (rng() < 0.5 ? -1 : 1) * (-Math.log(1 - rng() * 0.9995)) * (0.085 + 0.10 * m);
+            const bb = Math.max(-1.55, Math.min(1.55, b));
+            gx = Math.cos(bb) * Math.cos(l); gy = Math.cos(bb) * Math.sin(l); gz = Math.sin(bb);
+          } else {
+            const th = rng() * Math.PI * 2, z = rng() * 2 - 1, s = Math.sqrt(1 - z * z);
+            gx = s * Math.cos(th); gy = s * Math.sin(th); gz = z;
+          }
+          let roll = rng(), k = 0;
+          if (m > 0.55) roll = rng() < 0.5 ? rng() * 0.24 : 0.76 + rng() * 0.24; // bright: hot blue giants or K/M giants
+          for (let acc = wts[0]; k < wts.length - 1 && roll > acc; ) { k++; acc += wts[k]; }
+          const c = pal[k];
+          const j = 0.94 + rng() * 0.08;
+          const o = i * 8;
+          starData[o] = gx; starData[o + 1] = gy; starData[o + 2] = gz;
+          starData[o + 3] = Math.min(1, c[0] * j); starData[o + 4] = Math.min(1, c[1] * j); starData[o + 5] = Math.min(1, c[2] * j);
+          starData[o + 6] = m; starData[o + 7] = rng();
+        }
+      }
+      const starBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
+
+      const GAL_COUNT = SOFTWARE_GL ? 700 : (LOW_END ? 1200 : 2200);
+      const galData = new Float32Array(GAL_COUNT * 10);
+      {
+        const rng = mulberry32(31337);
+        for (let i = 0; i < GAL_COUNT; i++) {
+          const th = rng() * Math.PI * 2, z = rng() * 2 - 1, s = Math.sqrt(1 - z * z);
+          const size = 0.7 + Math.pow(rng(), 3.2) * 6.5;
+          const roll = rng();
+          const col = roll < 0.35 ? [1.0, 0.84, 0.60] : roll < 0.75 ? [0.74, 0.82, 1.0] : roll < 0.9 ? [1.0, 0.62, 0.48] : [0.95, 0.70, 0.88];
+          const br = (0.20 + rng() * 0.42) * (size > 3 ? 1.35 : 1.0);
+          const o = i * 10;
+          galData[o] = s * Math.cos(th); galData[o + 1] = z; galData[o + 2] = s * Math.sin(th);
+          galData[o + 3] = col[0] * br; galData[o + 4] = col[1] * br; galData[o + 5] = col[2] * br;
+          galData[o + 6] = size; galData[o + 7] = 0.25 + rng() * 0.75; galData[o + 8] = rng() * Math.PI; galData[o + 9] = (roll >= 0.35 && size > 2.2) ? 1 : 0;
+        }
+      }
+      const galBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, galBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, galData, gl.STATIC_DRAW);
+
+      // ---------------------------------------------------------------------
+      // Per-frame state & host-galaxy environment detection
+      // ---------------------------------------------------------------------
+      const HOST_GALAXIES = CATALOG.filter(o => o.radiusLy && o.radiusLy < 5e6 && (o.cat === 'galaxy' || (o.cat === 'bh' && o.morph === 'SMBH' && o.id !== 'sgr-a' && o.radiusLy > 1e4)));
+      const sky = {
+        frame: MW_FRAME_SUN, band: 1, ellip: 0, hostDir: [1, 0, 0], starAmt: 1, deepAmt: 0.4,
+        basis: null, cx: 0, cy: 0, focal: 1, W: 1, H: 1, px: 1, warp: 0, time: 0, web: 0
+      };
+      let hostCache = { frame: -1, host: null, rel: 9 };
+      let frameNo = 0;
+      let texBudget = 0;
+
+      function findHost(look) {
+        if (frameNo - hostCache.frame < 6 && hostCache.frame >= 0) return hostCache;
+        let host = null, best = 9;
+        for (let i = 0; i < HOST_GALAXIES.length; i++) {
+          const g = HOST_GALAXIES[i];
+          const p = getDynamicPos(g, state.simYears);
+          const rel = Math.hypot(p.x - look.x, p.y - look.y, p.z - look.z) / g.radiusLy;
+          if (rel < best) { best = rel; host = g; }
+        }
+        hostCache = { frame: frameNo, host: best < 1.6 ? host : null, rel: best };
+        return hostCache;
+      }
+
+      function setSkyUniforms(pr) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyTex);
+        gl.uniform1i(pr.u('uSky'), 0);
+        gl.uniform3fv(pr.u('uGU'), sky.frame.U);
+        gl.uniform3fv(pr.u('uGV'), sky.frame.V);
+        gl.uniform3fv(pr.u('uGA'), sky.frame.A);
+        gl.uniform3fv(pr.u('uHostDir'), sky.hostDir);
+        gl.uniform1f(pr.u('uBand'), sky.band);
+        gl.uniform1f(pr.u('uEllip'), sky.ellip);
+        gl.uniform1f(pr.u('uWeb'), sky.web);
+      }
+
+      function ensureSize(w, h) {
+        if (glCanvas.width !== w || glCanvas.height !== h) {
+          glCanvas.width = w;
+          glCanvas.height = h;
+        }
+      }
+
+      api.renderSky = function (o) {
+        frameNo++;
+        texBudget = 1;
+        const pxScale = Math.max(0.5, api.quality >= 2 ? o.dpr : api.quality === 1 ? Math.min(o.dpr, 1.25) : Math.min(o.dpr, 0.85));
+        const wDev = Math.max(4, Math.round(o.W * pxScale));
+        const hDev = Math.max(4, Math.round(o.H * pxScale));
+        ensureSize(wDev, hDev);
+        const px = wDev / o.W;
+        Object.assign(sky, { basis: o.basis, cx: o.cx, cy: o.cy, focal: o.focal, W: o.W, H: o.H, px, warp: o.warp, time: o.time });
+
+        // Environment: which galaxy (if any) surrounds the viewpoint, and how much of its sky is visible at this zoom
+        const hc = findHost(o.look);
+        const host = hc.host;
+        let presence = 0;
+        if (host) {
+          const inside = 1 - smooth(0.85, 1.45, hc.rel);
+          const lr = Math.log10(host.radiusLy);
+          const zoomFade = 1 - smooth(lr - 1.15, lr + 0.45, o.logScale);
+          presence = inside * zoomFade;
+          sky.frame = frameFor(host, o.look);
+          const hp = getDynamicPos(host, state.simYears);
+          const hx = hp.x - o.look.x, hy = hp.y - o.look.y, hz = hp.z - o.look.z;
+          const hl = Math.hypot(hx, hy, hz) || 1;
+          sky.hostDir = [hx / hl, hy / hl, hz / hl];
+        }
+        const isEllip = Boolean(host) && (host.morph === 'E' || host.cat === 'bh');
+        const warpDim = 1 - 0.6 * o.warp;
+        sky.band = (isEllip ? 0 : presence) * warpDim * (host && host.id !== 'milky-way' ? 0.7 : 0.82);
+        sky.ellip = (isEllip ? presence : 0) * warpDim;
+        sky.starAmt = (0.38 + 0.62 * presence) * (1 - smooth(0.03, 0.30, o.warp));
+        sky.deepAmt = (0.30 + 0.70 * (1 - presence)) * (1 - smooth(0.02, 0.22, o.warp));
+        sky.web = (1 - presence) * smooth(6.2, 8.8, o.logScale) * warpDim;
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, wDev, hDev);
+        gl.disable(gl.BLEND);
+
+        // 1) Panoramic diffuse sky
+        gl.useProgram(progSky.p);
+        setSkyUniforms(progSky);
+        const b = o.basis;
+        gl.uniform3f(progSky.u('uF'), b.fx, b.fy, b.fz);
+        gl.uniform3f(progSky.u('uR'), b.rx, b.ry, b.rz);
+        gl.uniform3f(progSky.u('uU'), b.ux, b.uy, b.uz);
+        gl.uniform2f(progSky.u('uC'), o.cx, o.cy);
+        gl.uniform1f(progSky.u('uFocal'), o.focal);
+        gl.uniform1f(progSky.u('uH'), o.H);
+        gl.uniform1f(progSky.u('uPx'), px);
+        gl.uniform1f(progSky.u('uWarp'), o.warp);
+        gl.uniform1f(progSky.u('uTime'), o.time);
+        drawQuad();
+
+        // 2) Additive point layers
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+
+        if (sky.deepAmt > 0.01) {
+          gl.useProgram(progGal.p);
+          gl.uniform3f(progGal.u('uF'), b.fx, b.fy, b.fz);
+          gl.uniform3f(progGal.u('uR'), b.rx, b.ry, b.rz);
+          gl.uniform3f(progGal.u('uU'), b.ux, b.uy, b.uz);
+          gl.uniform2f(progGal.u('uC'), o.cx, o.cy);
+          gl.uniform2f(progGal.u('uView'), o.W, o.H);
+          gl.uniform1f(progGal.u('uFocal'), o.focal);
+          gl.uniform1f(progGal.u('uPx'), px);
+          gl.uniform1f(progGal.u('uAmt'), sky.deepAmt);
+          gl.bindBuffer(gl.ARRAY_BUFFER, galBuf);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
+          gl.drawArrays(gl.POINTS, 0, GAL_COUNT);
+        }
+
+        if (sky.starAmt > 0.01) {
+          gl.useProgram(progStar.p);
+          gl.uniform3f(progStar.u('uF'), b.fx, b.fy, b.fz);
+          gl.uniform3f(progStar.u('uR'), b.rx, b.ry, b.rz);
+          gl.uniform3f(progStar.u('uU'), b.ux, b.uy, b.uz);
+          gl.uniform3fv(progStar.u('uGU'), sky.frame.U);
+          gl.uniform3fv(progStar.u('uGV'), sky.frame.V);
+          gl.uniform3fv(progStar.u('uGA'), sky.frame.A);
+          gl.uniform2f(progStar.u('uC'), o.cx, o.cy);
+          gl.uniform2f(progStar.u('uView'), o.W, o.H);
+          gl.uniform1f(progStar.u('uFocal'), o.focal);
+          gl.uniform1f(progStar.u('uPx'), px);
+          gl.uniform1f(progStar.u('uTime'), o.time);
+          gl.uniform1f(progStar.u('uAmt'), sky.starAmt);
+          gl.uniform1f(progStar.u('uMaxPt'), Math.min(POINT_MAX, 128));
+          gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+          gl.disableVertexAttribArray(3);
+          gl.drawArrays(gl.POINTS, 0, STAR_COUNT);
+        }
+        gl.disable(gl.BLEND);
+        return glCanvas;
+      };
+
+      // Ray-traced black hole sprite; returns the GL-canvas sub-rectangle holding the image
+      const BH_PROFILE = {
+        'sgr-a': { hot: 0.80, lum: 0.40, rout: 8.5, tilt: 0.30 },
+        'm87': { hot: 0.95, lum: 0.46, rout: 9.5, tilt: 0.34 },
+        'cygx1': { hot: 1.45, lum: 0.55, rout: 7.5, tilt: 0.40 },
+        'ton618': { hot: 1.50, lum: 0.80, rout: 10.5, tilt: 0.28 },
+        '3c273': { hot: 1.40, lum: 0.72, rout: 10, tilt: -0.36 },
+        'cygnus-a': { hot: 1.20, lum: 0.62, rout: 10, tilt: 0.44 }
+      };
+      api.getBlackHoleAxis = function (obj) {
+        const prof = BH_PROFILE[obj.id] || {};
+        const hsh = hashString('bh-axis-' + obj.id);
+        const tilt = prof.tilt !== undefined ? prof.tilt : ((hsh % 100) / 100 - 0.5) * 1.1;
+        const az = ((hsh >> 8) % 628) / 100;
+        const nx = Math.sin(tilt) * Math.cos(az), ny = Math.cos(tilt), nz = Math.sin(tilt) * Math.sin(az);
+        return { x: nx, y: ny, z: nz };
+      };
+      api.renderBlackHole = function (obj, camToBH, halfPx) {
+        if (!progBH || !sky.basis) return null;
+        const maxRes = SOFTWARE_GL ? 220 : (api.quality >= 2 ? (LOW_END ? 400 : 640) : 360);
+        const S = Math.max(64, Math.min(maxRes, Math.round(halfPx * 2 * sky.px), glCanvas.width, glCanvas.height));
+        const prof = BH_PROFILE[obj.id] || { hot: obj.morph === 'QSO' ? 1.4 : 1.0, lum: obj.morph === 'QSO' ? 0.7 : 0.45, rout: 9.5 };
+        const b = sky.basis;
+        const fl = Math.hypot(camToBH.x, camToBH.y, camToBH.z) || 1;
+        const F = [camToBH.x / fl, camToBH.y / fl, camToBH.z / fl];
+        // Orthonormalise the screen right/up vectors around the true line of sight
+        let R = [b.rx, b.ry, b.rz];
+        let d = R[0] * F[0] + R[1] * F[1] + R[2] * F[2];
+        R = [R[0] - d * F[0], R[1] - d * F[1], R[2] - d * F[2]];
+        let rl = Math.hypot(R[0], R[1], R[2]) || 1;
+        R = [R[0] / rl, R[1] / rl, R[2] / rl];
+        const Uv = [R[1] * F[2] - R[2] * F[1], R[2] * F[0] - R[0] * F[2], R[0] * F[1] - R[1] * F[0]];
+        const N = api.getBlackHoleAxis(obj);
+        let e1 = Math.abs(N.y) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        d = e1[0] * N.x + e1[1] * N.y + e1[2] * N.z;
+        e1 = [e1[0] - d * N.x, e1[1] - d * N.y, e1[2] - d * N.z];
+        const el = Math.hypot(e1[0], e1[1], e1[2]) || 1;
+        e1 = [e1[0] / el, e1[1] / el, e1[2] / el];
+        const e2 = [N.y * e1[2] - N.z * e1[1], N.z * e1[0] - N.x * e1[2], N.x * e1[1] - N.y * e1[0]];
+        const D = 28;
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        // Clear a transparent guard band so scaled sampling of this sub-rectangle never bleeds the adjacent sky
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, Math.min(S + 6, glCanvas.width), Math.min(S + 6, glCanvas.height));
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.viewport(0, 0, S, S);
+        gl.disable(gl.BLEND);
+        gl.useProgram(progBH.p);
+        setSkyUniforms(progBH);
+        gl.uniform3f(progBH.u('uCamPos'), -F[0] * D, -F[1] * D, -F[2] * D);
+        gl.uniform3fv(progBH.u('uFwd'), F);
+        gl.uniform3fv(progBH.u('uRt'), R);
+        gl.uniform3fv(progBH.u('uUp'), Uv);
+        gl.uniform1f(progBH.u('uFov'), 0.52);
+        gl.uniform3f(progBH.u('uN'), N.x, N.y, N.z);
+        gl.uniform3fv(progBH.u('uE1'), e1);
+        gl.uniform3fv(progBH.u('uE2'), e2);
+        gl.uniform1f(progBH.u('uTime'), sky.time);
+        gl.uniform1f(progBH.u('uRin'), 3.0);
+        gl.uniform1f(progBH.u('uRout'), prof.rout);
+        gl.uniform1f(progBH.u('uLum'), prof.lum);
+        gl.uniform1f(progBH.u('uHot'), prof.hot);
+        gl.uniform1f(progBH.u('uSeed'), (hashString(obj.id) % 1000) * 0.01);
+        gl.uniform1f(progBH.u('uStarAmt'), sky.starAmt);
+        drawQuad();
+        return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+      };
+
+      // Lazily-generated procedural textures, copied into persistent 2D canvases
+      function renderToCanvas(prog, size, setup, modes) {
+        const S = Math.min(size, glCanvas.width, glCanvas.height);
+        if (S < 64) return null;
+        const outs = [];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, S, S);
+        gl.disable(gl.BLEND);
+        gl.useProgram(prog.p);
+        setup(prog);
+        for (let i = 0; i < modes; i++) {
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.uniform1f(prog.u('uMode'), i);
+          drawQuad();
+          const c = document.createElement('canvas');
+          c.width = S; c.height = S;
+          c.getContext('2d').drawImage(glCanvas, 0, glCanvas.height - S, S, S, 0, 0, S, S);
+          outs.push(c);
+        }
+        return outs;
+      }
+      const GAL_TEX = new Map();
+      api.getGalaxyTexture = function (obj) {
+        if (!progGalTex) return null;
+        if (GAL_TEX.has(obj.id)) return GAL_TEX.get(obj.id);
+        if (texBudget <= 0 || !sky.basis) return null;
+        texBudget--;
+        const morph = obj.morph || 'S';
+        const isHero = ['milky-way', 'm31', 'm51', 'm104', 'm101', 'm33', 'cartwheel', 'hoag', 'cen-a'].includes(obj.id);
+        const size = SOFTWARE_GL ? 256 : (isHero && !LOW_END ? 768 : 512);
+        const hsh = hashString('galtex-' + obj.id);
+        const mcode = obj.id === 'm104' ? 5 : morph === 'E' ? 1 : morph === 'RING' ? 2 : morph === 'IRR' ? 3 : 0;
+        const arms = obj.id === 'milky-way' ? 4 : obj.id === 'm51' ? 2 : obj.id === 'm101' ? 4 : (2 + (hsh % 2) * 2);
+        const outs = renderToCanvas(progGalTex, size, pr => {
+          gl.uniform1f(pr.u('uMorph'), mcode);
+          gl.uniform1f(pr.u('uArms'), mcode === 2 ? (obj.id === 'cartwheel' ? 1 : 0) : arms);
+          gl.uniform1f(pr.u('uPitch'), (obj.id === 'm31' ? 0.24 : 0.30) + ((hsh >> 4) % 100) / 100 * 0.16);
+          gl.uniform1f(pr.u('uSeed'), (hsh % 997) * 0.37);
+          gl.uniform1f(pr.u('uBar'), morph === 'SB' ? 1 : 0);
+          gl.uniform3f(pr.u('uTint'), 0.75, 0.85, 1.0);
+        }, mcode === 1 ? 1 : 2);
+        const res = outs ? { light: outs[0], dust: outs[1] || null, billboard: mcode === 1 } : null;
+        GAL_TEX.set(obj.id, res);
+        return res;
+      };
+      const NEB_TEX = new Map();
+      api.getNebulaTexture = function (obj) {
+        if (!progNebTex) return null;
+        if (NEB_TEX.has(obj.id)) return NEB_TEX.get(obj.id);
+        if (texBudget <= 0 || !sky.basis) return null;
+        texBudget--;
+        const kind = (obj.morph === 'RING_NEB' || obj.id === 'm57' || obj.id === 'ngc-7293') ? 1 : obj.id === 'm1' ? 2 : 0;
+        const outs = renderToCanvas(progNebTex, SOFTWARE_GL ? 256 : 640, pr => {
+          gl.uniform1f(pr.u('uKind'), kind);
+          gl.uniform1f(pr.u('uSeed'), (hashString('neb-' + obj.id) % 997) * 0.41);
+        }, 2);
+        const res = outs ? { light: outs[0], dust: outs[1] } : null;
+        NEB_TEX.set(obj.id, res);
+        return res;
+      };
+
+      function smooth(e0, e1, x) {
+        const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      glCanvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); api.ok = false; });
+      api.canvas = glCanvas;
+      api.lowEnd = LOW_END;
+      api.software = SOFTWARE_GL;
+      api.ok = true;
+      return api;
+    })();
+
+    // Cinematic optical bloom (soft-thresholded, multi-radius glare) composited before labels/HUD
+    const Bloom = (() => {
+      const a = document.createElement('canvas');
+      const b = document.createElement('canvas');
+      const c = document.createElement('canvas');
+      const actx = a.getContext('2d');
+      const bctx = b.getContext('2d');
+      const cctx = c.getContext('2d');
+      const hasFilter = typeof actx.filter === 'string';
+      function fit(cv, w, h) { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
+      return {
+        apply(mainCanvas, mainCtx, W, H, strength) {
+          if (strength <= 0.01) return;
+          const w4 = Math.max(8, Math.round(mainCanvas.width / 4));
+          const h4 = Math.max(8, Math.round(mainCanvas.height / 4));
+          const w8 = Math.max(4, Math.round(w4 / 2)), h8 = Math.max(4, Math.round(h4 / 2));
+          const w16 = Math.max(2, Math.round(w8 / 2)), h16 = Math.max(2, Math.round(h8 / 2));
+          fit(a, w4, h4); fit(b, w8, h8); fit(c, w16, h16);
+          // Downsample + soft threshold (x^4 via repeated self-multiply keeps faint sky out of the glare)
+          actx.globalCompositeOperation = 'copy';
+          actx.globalAlpha = 1;
+          if (hasFilter) actx.filter = 'none';
+          actx.drawImage(mainCanvas, 0, 0, w4, h4);
+          actx.globalCompositeOperation = 'multiply';
+          actx.drawImage(a, 0, 0);
+          actx.drawImage(a, 0, 0);
+          // Two blur radii: tight halo + wide atmospheric glare
+          bctx.globalCompositeOperation = 'copy';
+          if (hasFilter) bctx.filter = 'blur(2px)';
+          bctx.drawImage(a, 0, 0, w8, h8);
+          if (hasFilter) bctx.filter = 'none';
+          cctx.globalCompositeOperation = 'copy';
+          if (hasFilter) cctx.filter = 'blur(3px)';
+          cctx.drawImage(b, 0, 0, w16, h16);
+          if (hasFilter) cctx.filter = 'none';
+          mainCtx.save();
+          mainCtx.globalCompositeOperation = 'lighter';
+          mainCtx.imageSmoothingEnabled = true;
+          mainCtx.globalAlpha = Math.min(1, strength * 0.75);
+          mainCtx.drawImage(b, 0, 0, W, H);
+          mainCtx.globalAlpha = Math.min(1, strength * 0.9);
+          mainCtx.drawImage(c, 0, 0, W, H);
+          mainCtx.restore();
+        }
+      };
+    })();
+
+    // =========================================================================
     // 8. ENGINE STATE, CAMERA & WARP CONTROLLER
     // =========================================================================
     const canvas = document.getElementById('cosmos-canvas');
@@ -3013,6 +4057,9 @@
 
       // UI & Immersion Overlays
       showCockpit: true,
+      gpuFx: true,          // GPU deep-sky engine + cinematic bloom (toggle with G)
+      perfEma: 16,
+      perfStrikes: 0,
       cinemaMode: false,
       zenMode: false,
       gyroEnabled: false,
@@ -3162,13 +4209,13 @@
         const ratio = getStarOrbitRadiusUnits(obj) / 0.115; // 1.0 for Sun, ~0.5 for red dwarfs, ~10+ for hypergiants
         return Math.max(-4.55, Math.min(-3.0, -4.35 + Math.log10(Math.max(0.5, ratio))));
       }
-      if (obj.cat === 'nebula') return Math.log10(Math.max((obj.radiusLy || 10) * 3.8, 12));
+      if (obj.cat === 'nebula') return Math.log10(Math.max((obj.radiusLy || 10) * (obj.morph === 'CLUSTER' ? 3.8 : 2.0), 12));
       if (obj.cat === 'bh') {
         if (obj.id === 'cygx1') return -3.2;
         if (obj.id === 'sgr-a') return 2.5;
         return Math.log10(Math.max((obj.radiusLy || 1e5) * 3.2, 5e4));
       }
-      if (obj.cat === 'galaxy') return Math.log10(Math.max((obj.radiusLy || 40000) * 2.8, 8000));
+      if (obj.cat === 'galaxy') return Math.log10(Math.max((obj.radiusLy || 40000) * 1.75, 8000));
       if (obj.id === 'cmb-horizon') return 10.75;
       return Math.log10(Math.max((obj.radiusLy || 1e7) * 3.2, 1e6));
     }
@@ -3409,6 +4456,20 @@
 
     function render(now) {
       state.time = now * 0.001;
+      // Adaptive graphics quality: sustained slow frames step the GPU effects down gracefully
+      const rawFrameMs = now - state.lastFrameTime;
+      if (rawFrameMs > 0 && rawFrameMs < 250) {
+        state.perfEma = state.perfEma * 0.95 + rawFrameMs * 0.05;
+        if (state.perfEma > 31) {
+          if (++state.perfStrikes > 150 && CosmicGL.quality > 0) {
+            CosmicGL.quality--;
+            state.perfStrikes = 0;
+            state.perfEma = 20;
+          }
+        } else {
+          state.perfStrikes = Math.max(0, state.perfStrikes - 2);
+        }
+      }
       const dtSec = Math.min(0.05, Math.max(0, (now - state.lastFrameTime) * 0.001));
       state.lastFrameTime = now;
 
@@ -3551,15 +4612,26 @@
       const camDist = viewRadius * 2.25;
 
       // 1B) Deep space background + True 3D Milky Way Celestial Panorama
-      const bgGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.85);
-      bgGrad.addColorStop(0, '#070c17');
-      bgGrad.addColorStop(0.55, '#03060d');
-      bgGrad.addColorStop(1, '#010205');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
+      //     GPU path: per-pixel procedural galactic panorama (dust rifts, HII regions, Magellanic Clouds),
+      //     30k magnitude-true PSF stars & 2k Hubble-deep-field galaxies, oriented to whichever galaxy surrounds you.
+      const gpuSky = CosmicGL.ok && state.gpuFx;
+      if (gpuSky) {
+        const glc = CosmicGL.renderSky({
+          W, H, dpr: state.dpr, basis, cx, cy, focal, warp: warpIntensity, time: state.time, logScale: state.logScale,
+          look: { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z }
+        });
+        ctx.drawImage(glc, 0, 0, W, H);
+      } else {
+        const bgGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.85);
+        bgGrad.addColorStop(0, '#070c17');
+        bgGrad.addColorStop(0.55, '#03060d');
+        bgGrad.addColorStop(1, '#010205');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+      }
 
       // True 3D Milky Way Arch (sweeps realistically overhead as you rotate 360°!)
-      if (state.logScale < 5.8) {
+      if (!gpuSky && state.logScale < 5.8) {
         const mwFade = Math.max(0, 1 - Math.max(0, state.logScale - 3.6) / 2.2);
         const spWarm = getSoftSprite('mw-warm', 'rgba(255,214,158,0.55)', 'rgba(180,145,112,0.22)', 'rgba(0,0,0,0)');
         const spCool = getSoftSprite('mw-cool', 'rgba(138,184,242,0.45)', 'rgba(85,126,188,0.18)', 'rgba(0,0,0,0)');
@@ -3592,7 +4664,7 @@
       }
 
       // 1C) Hubble Ultra Deep Field Distant Background Micro-Galaxies
-      if (warpIntensity < 0.25) {
+      if (!gpuSky && warpIntensity < 0.25) {
         ctx.save();
         for (let i = 0; i < BG_DEEP_GALAXIES.length; i++) {
           const g = BG_DEEP_GALAXIES[i];
@@ -3617,7 +4689,8 @@
       }
 
       // 2) Background Celestial Starfield + Relativistic Doppler Blueshift/Redshift Warp Aberration
-      for (let i = 0; i < BG_STARS.length; i++) {
+      //    (GPU path draws the static sky; the 2D streaks still carry the warp-speed aberration)
+      for (let i = 0; i < BG_STARS.length && (!gpuSky || warpIntensity > 0.04); i++) {
         const s = BG_STARS[i];
         const p = projectDirection(s.dx, s.dy, s.dz, basis, focal, cx, cy);
         if (!p || p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) continue;
@@ -3950,12 +5023,13 @@
 
         // Draw Black Hole / Quasar Accretion Disk & Relativistic Jets
         if (obj.cat === 'bh' && (isFocused || isSelected || trueScreenR > 6)) {
-          drawBlackHole(obj, proj, Math.min(Math.max(trueScreenR, isFocused ? 36 : 16), 95));
+          const bhCap = gpuSky ? Math.max(95, Math.min(W, H) * 0.13) : 95;
+          drawBlackHole(obj, proj, Math.min(Math.max(trueScreenR, isFocused ? 36 : 16), bhCap), rx + basis.fx * camDist, ry + basis.fy * camDist, rz + basis.fz * camDist, basis);
         }
 
         // Draw Nebula / Cluster volumetric haze
         if (obj.cat === 'nebula' && trueScreenR > 6 && trueScreenR < W * 2.5) {
-          drawNebulaCloud(obj, proj, Math.min(trueScreenR, 140));
+          drawNebulaCloud(obj, proj, Math.min(trueScreenR, gpuSky ? Math.min(W, H) * 0.8 : 140));
         }
 
         // Draw Void subtle dashed boundary
@@ -4119,6 +5193,11 @@
           const priority = isSelected ? 1000 : isHovered ? 950 : isFocused ? 900 : (obj.parentGalaxy ? 20 : 100) - Math.log10(d + 1);
           labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: spriteRadius + 7, priority, isSelected, isHovered, isFocused, isSky: false });
         }
+      }
+
+      // 7B) Cinematic optical bloom: bright stars, accretion disks & galaxy cores bleed light like a real lens
+      if (gpuSky && CosmicGL.quality >= 2) {
+        Bloom.apply(canvas, ctx, W, H, 0.62 + warpIntensity * 0.45);
       }
 
       // 8) Draw Non-Overlapping Clickable Labels (tapping ANY label selects that star/galaxy!)
@@ -4431,9 +5510,70 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // Volumetric luminous central bulge + halo glow
+      // Photographic GPU galaxy texture (spiral arms, HII knots, dust lanes) mapped onto the true 3D disk plane.
+      // Fades out on very close approach where the planar approximation breaks and the 3D particles take over.
       const coreP = projectRel(rx, ry, rz, basis, camDist, focal, cx, cy);
+      const tex = (CosmicGL.ok && state.gpuFx && coreP) ? CosmicGL.getGalaxyTexture(obj) : null;
+      let texFade = 0;
+      if (tex && coreP) {
+        const ratio = R / Math.max(1e-30, coreP.z);
+        texFade = fade * (1 - Math.min(1, Math.max(0, (ratio - 0.38) / 0.57)));
+      }
+      if (tex && texFade > 0.01) {
+        const T = tex.light.width;
+        const dpr = state.dpr;
+        if (tex.billboard) {
+          const rad = Math.min(screenR * 1.08, 4000);
+          ctx.save();
+          ctx.translate(coreP.x, coreP.y);
+          ctx.rotate(obj.pa || 0);
+          ctx.scale(1, 0.74 + 0.2 * Math.cos(obj.inc || 0.5));
+          ctx.globalAlpha = texFade;
+          ctx.drawImage(tex.light, -rad, -rad, rad * 2, rad * 2);
+          ctx.restore();
+        } else {
+          const inc = obj.inc || 0.5, pa = obj.pa || 0.4;
+          const sinI = Math.sin(inc), cosI = Math.cos(inc), sinP = Math.sin(pa), cosP = Math.cos(pa);
+          const rot = (x, y, z) => {
+            const dt = x * axis.x + y * axis.y + z * axis.z;
+            const kx = axis.y * z - axis.z * y, ky = axis.z * x - axis.x * z, kz = axis.x * y - axis.y * x;
+            return [
+              (x * cosA + kx * sinA + axis.x * dt * (1 - cosA)) * R * tidalStretch,
+              (y * cosA + ky * sinA + axis.y * dt * (1 - cosA)) * R,
+              (z * cosA + kz * sinA + axis.z * dt * (1 - cosA)) * R
+            ];
+          };
+          const e1 = rot(cosP, 0, sinP);
+          const e2 = rot(-cosI * sinP, -sinI, cosI * cosP);
+          const p1a = projectRel(rx + e1[0], ry + e1[1], rz + e1[2], basis, camDist, focal, cx, cy);
+          const p1b = projectRel(rx - e1[0], ry - e1[1], rz - e1[2], basis, camDist, focal, cx, cy);
+          const p2a = projectRel(rx + e2[0], ry + e2[1], rz + e2[2], basis, camDist, focal, cx, cy);
+          const p2b = projectRel(rx - e2[0], ry - e2[1], rz - e2[2], basis, camDist, focal, cx, cy);
+          if (p1a && p1b && p2a && p2b) {
+            const a1x = (p1a.x - p1b.x) / T, a1y = (p1a.y - p1b.y) / T;
+            const a2x = (p2a.x - p2b.x) / T, a2y = (p2a.y - p2b.y) / T;
+            const ccx = (p1a.x + p1b.x + p2a.x + p2b.x) * 0.25, ccy = (p1a.y + p1b.y + p2a.y + p2b.y) * 0.25;
+            ctx.save();
+            ctx.setTransform(dpr * a1x, dpr * a1y, dpr * a2x, dpr * a2y, dpr * ccx, dpr * ccy);
+            if (tex.dust) {
+              ctx.globalCompositeOperation = 'source-over';
+              ctx.globalAlpha = texFade * 0.9;
+              ctx.drawImage(tex.dust, -T / 2, -T / 2);
+            }
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = texFade;
+            ctx.drawImage(tex.light, -T / 2, -T / 2);
+            ctx.restore();
+          } else {
+            texFade = 0;
+          }
+        }
+      }
+      const partMul = 1 - 0.9 * texFade;
+
+      // Volumetric luminous central bulge + halo glow
       if (coreP && screenR > 12) {
+        ctx.globalAlpha = 1 - 0.7 * texFade;
         const gr = Math.min(screenR * 0.78, 175);
         const cg = ctx.createRadialGradient(coreP.x, coreP.y, 0, coreP.x, coreP.y, gr);
         cg.addColorStop(0, obj.morph === 'E' ? 'rgba(255,244,214,0.74)' : 'rgba(255,248,224,0.68)');
@@ -4463,7 +5603,7 @@
         if (!p || p.x < -28 || p.x > state.width + 28 || p.y < -28 || p.y > state.height + 28) continue;
 
         if (pt.kind === 'dust') {
-          if (screenR > 30) dustQueue.push({ x: p.x, y: p.y, r: puffBase * 0.72, a: pt.alpha * fade });
+          if (screenR > 30 && texFade < 0.5) dustQueue.push({ x: p.x, y: p.y, r: puffBase * 0.72, a: pt.alpha * fade });
           continue;
         }
 
@@ -4471,11 +5611,11 @@
           const sp = pt.color === '#f484a6' || pt.color === '#f598b8' || pt.color === '#ff94b4' ? spRose
             : (pt.color.startsWith('#ff') || pt.color.startsWith('#f2b')) ? spGold : spBlue;
           const pr = puffBase * (pt.size * 0.52);
-          ctx.globalAlpha = pt.alpha * fade * 0.36;
+          ctx.globalAlpha = pt.alpha * fade * 0.36 * partMul;
           ctx.drawImage(sp, p.x - pr, p.y - pr, pr * 2, pr * 2);
         }
 
-        ctx.globalAlpha = Math.min(1, pt.alpha * fade * 1.15);
+        ctx.globalAlpha = Math.min(1, pt.alpha * fade * 1.15 * (0.22 + 0.78 * partMul));
         ctx.fillStyle = pt.color;
         const sz = Math.max(1.0, Math.min(2.7, pt.size * (screenR > 95 ? 1.05 : 0.78)));
         ctx.fillRect(p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
@@ -4776,8 +5916,72 @@
     }
 
     // Interstellar Gargantua-Style Black Hole (Gravitational Lensing Arcs + Relativistic Doppler Beaming)
-    function drawBlackHole(obj, proj, r) {
+    function drawBlackHole(obj, proj, r, camToX, camToY, camToZ, basis) {
       const t = state.time;
+      // GPU path: real-time ray-traced Schwarzschild lensing (shadow, photon ring, Einstein-lensed far-side disk,
+      // Doppler beaming & gravitational redshift) — the view changes physically as you orbit the hole.
+      if (CosmicGL.ok && state.gpuFx && basis && camToX !== undefined) {
+        const half = r * 2.9;
+        const img = CosmicGL.renderBlackHole(obj, { x: camToX, y: camToY, z: camToZ }, half);
+        if (img) {
+          const isQuasar = obj.morph === 'QSO';
+          ctx.save();
+          // Soft circumnuclear glow beneath the hole (quasars outshine their entire host galaxy)
+          ctx.globalCompositeOperation = 'lighter';
+          const haloR = half * (isQuasar ? 1.55 : 1.05);
+          const hg = ctx.createRadialGradient(proj.x, proj.y, r * 0.3, proj.x, proj.y, haloR);
+          hg.addColorStop(0, isQuasar ? 'rgba(200, 225, 255, 0.22)' : 'rgba(255, 196, 130, 0.07)');
+          hg.addColorStop(0.4, isQuasar ? 'rgba(140, 180, 255, 0.10)' : 'rgba(230, 140, 70, 0.05)');
+          hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, haloR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, proj.x - half, proj.y - half, half * 2, half * 2);
+
+          // Relativistic bipolar jets launched along the projected spin axis (M87, quasars, radio galaxies)
+          if (obj.morph === 'QSO' || obj.id === 'm87') {
+            const ax = CosmicGL.getBlackHoleAxis(obj);
+            const sx = ax.x * basis.rx + ax.y * basis.ry + ax.z * basis.rz;
+            const sy = -(ax.x * basis.ux + ax.y * basis.uy + ax.z * basis.uz);
+            const proj2 = Math.hypot(sx, sy);
+            const jetLen = r * (isQuasar ? 5.6 : 4.6) * Math.max(0.22, proj2);
+            ctx.translate(proj.x, proj.y);
+            ctx.rotate(Math.atan2(-sx, sy));
+            ctx.globalCompositeOperation = 'lighter';
+            const jw = r * 0.065;
+            for (let side = -1; side <= 1; side += 2) {
+              const jg = ctx.createLinearGradient(0, side * r * 0.25, 0, side * jetLen);
+              jg.addColorStop(0, 'rgba(225, 245, 255, 0.85)');
+              jg.addColorStop(0.25, 'rgba(150, 210, 255, 0.40)');
+              jg.addColorStop(0.7, 'rgba(110, 170, 255, 0.12)');
+              jg.addColorStop(1, 'rgba(90, 140, 255, 0)');
+              ctx.fillStyle = jg;
+              ctx.beginPath();
+              ctx.moveTo(-jw * 0.35, side * r * 0.25);
+              ctx.quadraticCurveTo(-jw * 1.4, side * jetLen * 0.55, -jw * 2.4, side * jetLen);
+              ctx.lineTo(jw * 2.4, side * jetLen);
+              ctx.quadraticCurveTo(jw * 1.4, side * jetLen * 0.55, jw * 0.35, side * r * 0.25);
+              ctx.closePath();
+              ctx.fill();
+              for (let k = 0; k < 5; k++) {
+                const p = ((t * 0.42 + k * 0.2 + (side > 0 ? 0.1 : 0)) % 1);
+                const dd = r * 0.4 + p * jetLen * 0.85;
+                const ka = (1 - p) * (1 - p) * 0.28;
+                const kg = getGlowSprite('#bfe6ff');
+                const kr = jw * (3.2 + p * 4.0);
+                ctx.globalAlpha = ka;
+                ctx.drawImage(kg, -kr, side * dd - kr, kr * 2, kr * 2);
+              }
+              ctx.globalAlpha = 1;
+            }
+          }
+          ctx.restore();
+          return;
+        }
+      }
       ctx.save();
       ctx.translate(proj.x, proj.y);
 
@@ -5077,19 +6281,41 @@
         }
       } else {
         // Procedural JWST-grade ionized gas filament nebula (H-alpha + O-III + dark dust pillars)
-        const tex = getNebulaTexture(obj);
+        const gpuTex = (CosmicGL.ok && state.gpuFx) ? CosmicGL.getNebulaTexture(obj) : null;
         ctx.save();
         ctx.rotate((hashString(obj.id) % 628) / 100);
-        ctx.globalAlpha = 0.92;
-        ctx.drawImage(tex, -r * 1.15, -r * 1.15, r * 2.3, r * 2.3);
+        if (gpuTex) {
+          // High-resolution GPU nebula: dark dust pillars silhouette the background, then glowing ionised gas
+          const breathe = 1 + 0.012 * Math.sin(state.time * 0.35 + hashString(obj.id));
+          const rr = r * 1.6 * breathe;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(gpuTex.dust, -rr, -rr, rr * 2, rr * 2);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 1;
+          ctx.drawImage(gpuTex.light, -rr, -rr, rr * 2, rr * 2);
+        } else {
+          const tex = getNebulaTexture(obj);
+          ctx.globalAlpha = 0.92;
+          ctx.drawImage(tex, -r * 1.15, -r * 1.15, r * 2.3, r * 2.3);
+        }
         ctx.restore();
 
         // Embedded newborn Trapezium-like O/B stars illuminating the cavity
         const rng = mulberry32(hashString('nebstar-' + obj.id));
-        for (let i = 0; i < 14; i++) {
+        const isPlanetaryOrSNR = obj.morph === 'RING_NEB' || obj.id === 'm57' || obj.id === 'm1';
+        for (let i = 0; i < (isPlanetaryOrSNR && gpuTex ? 0 : 14); i++) {
           const sr = Math.pow(rng(), 1.6) * r * 0.55;
           const sa = rng() * Math.PI * 2;
           const sx = Math.cos(sa) * sr, sy = Math.sin(sa) * sr;
+          if (gpuTex) {
+            // Newborn O/B stars as crisp optical PSFs with diffraction glints, gently scintillating
+            const hdr = getHDRStarSprite(i < 5 ? '#c4e0ff' : '#ffe8c2');
+            const hR = (i < 3 ? 13 : i < 7 ? 8 : 5) * (0.92 + 0.08 * Math.sin(state.time * 2.3 + i * 1.9));
+            ctx.globalAlpha = i < 3 ? 0.95 : 0.7;
+            ctx.drawImage(hdr, sx - hR, sy - hR, hR * 2, hR * 2);
+            continue;
+          }
           const gsp = getGlowSprite(i < 4 ? '#c4e0ff' : '#ffe8c2');
           const gRad = i < 3 ? 5.5 : 3.2;
           ctx.globalAlpha = 0.78;
@@ -6738,7 +7964,7 @@
       state.targetLogScale = Math.max(-5.6, Math.min(10.85, state.targetLogScale + delta));
     }, { passive: false });
 
-    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode, Esc to exit Zen/Cinema)
+    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode, G for GPU deep-sky FX, Esc to exit Zen/Cinema)
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -6751,6 +7977,11 @@
       } else if (k === 'h') {
         if (state.zenMode) ZenDocumentary.stop();
         else setCinemaMode(!state.cinemaMode);
+      } else if (k === 'g' && !e.metaKey && !e.ctrlKey) {
+        state.gpuFx = !state.gpuFx;
+        showToast(state.gpuFx
+          ? (CosmicGL.ok ? 'GPU 딥스카이 렌더링 켜짐 — 은하수 파노라마 · 블랙홀 광선추적 · 블룸' : '이 기기는 WebGL을 지원하지 않아 기본 렌더링을 사용합니다')
+          : '기본(경량) 렌더링으로 전환했습니다');
       } else if (e.key === ' ') {
         e.preventDefault();
         state.timePlaying = !state.timePlaying;
