@@ -2719,217 +2719,499 @@
       }
     }
 
-    // Procedural NASA-Sonification Deep-Space Web Audio Engine (Solar, Pulsar, Black Hole, Nebula, Planet & Warp)
+    // Procedural Deep-Space Sound Design Engine (Web Audio)
+    //  - Convolution-reverb "infinite hall" + bus compressor so every layer sits in one vast acoustic space
+    //  - Regime-aware harmonic pad (planetary / interstellar / galactic / cosmic / nebula / black hole) that glides
+    //    between chords with slow portamento, stereo-spread detuned voices & breathing filter
+    //  - Stereo cosmic wind, boiling stellar plasma tuned to spectral class, black-hole moan + beating sub-bass,
+    //    quasar jet hiss, "harmony of the spheres" planet tones (Kepler: f ∝ r^-1.5), twinkling crystalline sparkles,
+    //    pulsar clicks and a layered warp drive (whoosh, riser, engine, arrival boom)
     const SpaceAudio = {
       ctx: null,
       master: null,
-      droneFilter: null,
-      bhGain: null,
-      nebulaGain: null,
-      solarGain: null,
-      lastPulsarTick: 0,
       enabled: false,
-      init() {
+      lastPulsarTick: 0,
+      regime: null,
+      starKey: null,
+      planetKey: null,
+      nextSparkle: 0,
+      _cache: new Map(),
+
+      CHORDS: {
+        // Voiced high enough to stay audible on phone/laptop speakers; the sub layers carry the deep end
+        system:   [146.83, 220.0, 329.63, 369.99], // D lydian colour — warm, hopeful
+        planet:   [146.83, 220.0, 293.66, 440.0],  // open D fifths under the planet tone
+        stellar:  [130.81, 196.0, 293.66, 311.13], // C minor add9 — lonely interstellar dark
+        nebula:   [196.0, 293.66, 440.0, 493.88],  // G sus — luminous, suspended
+        galactic: [110.0, 164.81, 246.94, 329.63], // A aeolian sus — slow, rotating grandeur
+        cosmic:   [87.31, 130.81, 196.0, 293.66],  // stacked fifths from F2 — vast, ancient
+        bh:       [82.41, 123.47, 174.61, 261.63]  // E/F tritone — gravity, unease
+      },
+      PAD_CUTOFF: { system: 900, planet: 1100, stellar: 700, nebula: 1300, galactic: 780, cosmic: 620, bh: 480 },
+      SPARKLE_RATE: { system: 0.20, planet: 0.45, stellar: 0.34, nebula: 1.10, galactic: 0.30, cosmic: 0.22, bh: 0.10 },
+
+      init(ctxOverride) {
         if (this.ctx) return;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        this.ctx = new AudioCtx();
-        this.master = this.ctx.createGain();
-        this.master.gain.value = 0.0;
-        this.master.connect(this.ctx.destination);
+        let ctx = ctxOverride || null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          try { ctx = new AC(); } catch (e) { return; }
+        }
+        this.ctx = ctx;
+        this.offline = Boolean(ctxOverride);
 
-        // 1) Base Cosmic Harmonic Pad (C1 + G1 + D2 + A2)
-        this.droneFilter = this.ctx.createBiquadFilter();
-        this.droneFilter.type = 'lowpass';
-        this.droneFilter.frequency.value = 210;
-        this.droneFilter.connect(this.master);
+        // Master chain: bus → glue compressor → master fader → output
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+        comp.attack.value = 0.006; comp.release.value = 0.35;
+        this.master = ctx.createGain();
+        this.master.gain.value = 0;
+        comp.connect(this.master);
+        this.master.connect(ctx.destination);
+        this.bus = ctx.createGain();
+        this.bus.connect(comp);
 
-        [48.99, 73.42, 98.0, 146.83].forEach((f, idx) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = idx < 2 ? 'sine' : 'triangle';
-          osc.frequency.value = f;
-          g.gain.value = idx === 0 ? 0.18 : idx === 1 ? 0.10 : 0.035;
-          const lfo = this.ctx.createOscillator();
-          const lfoG = this.ctx.createGain();
-          lfo.frequency.value = 0.05 + idx * 0.022;
-          lfoG.gain.value = f * 0.008;
-          lfo.connect(lfoG);
-          lfoG.connect(osc.frequency);
-          osc.connect(g);
-          g.connect(this.droneFilter);
-          osc.start();
-          lfo.start();
+        // Long, darkening stereo convolution reverb
+        this.revIn = ctx.createGain();
+        const conv = ctx.createConvolver();
+        conv.buffer = this.makeImpulse(5.5, 2.4);
+        const revTone = ctx.createBiquadFilter();
+        revTone.type = 'lowpass'; revTone.frequency.value = 5200;
+        const revOut = ctx.createGain(); revOut.gain.value = 0.62;
+        this.revIn.connect(conv); conv.connect(revTone); revTone.connect(revOut); revOut.connect(comp);
+
+        this.pinkBuf = this.makeNoise(4, 'pink');
+        this.pinkBuf2 = this.makeNoise(4.7, 'pink');
+        this.brownBuf = this.makeNoise(5, 'brown');
+
+        // 1) Harmonic pad
+        this.padFilter = ctx.createBiquadFilter();
+        this.padFilter.type = 'lowpass'; this.padFilter.frequency.value = 420; this.padFilter.Q.value = 0.6;
+        this.padGain = ctx.createGain(); this.padGain.gain.value = 0;
+        this.padFilter.connect(this.padGain); this.padGain.connect(this.out(0.75));
+        this.lfo(0.041, 85, this.padFilter.frequency);
+        const chord = this.CHORDS.system;
+        const amps = [0.30, 0.22, 0.14, 0.10];
+        const pans = [-0.15, 0.45, -0.55, 0.25];
+        this.padVoices = chord.map((f, i) => {
+          const g = ctx.createGain(); g.gain.value = amps[i];
+          this.lfo(0.031 + i * 0.017, amps[i] * 0.35, g.gain);
+          const a = ctx.createOscillator(); a.type = i < 2 ? 'sine' : 'triangle'; a.frequency.value = f; a.detune.value = -5;
+          const b = ctx.createOscillator(); b.type = 'sine'; b.frequency.value = f; b.detune.value = 7;
+          a.connect(g); b.connect(g);
+          const pv = this.pan(pans[i], 0.022 + i * 0.011); g.connect(pv); pv.connect(this.padFilter);
+          a.start(); b.start();
+          return { a, b };
         });
 
-        // 2) Black Hole Abyssal Sub-Bass Resonance Layer (34 Hz + detuned 51.3 Hz beating)
-        this.bhGain = this.ctx.createGain();
-        this.bhGain.gain.value = 0.0;
-        this.bhGain.connect(this.master);
-        [34.0, 51.3].forEach((f, idx) => {
-          const o = this.ctx.createOscillator();
-          o.type = idx === 0 ? 'sine' : 'triangle';
-          o.frequency.value = f;
-          const g = this.ctx.createGain();
-          g.gain.value = idx === 0 ? 0.34 : 0.09;
-          o.connect(g);
-          g.connect(this.bhGain);
-          o.start();
+        // 2) Stereo cosmic wind (two decorrelated pink-noise beds, slowly wandering band-pass)
+        this.windGain = ctx.createGain(); this.windGain.gain.value = 0;
+        this.windGain.connect(this.out(0.5));
+        this.windFilters = [this.pinkBuf, this.pinkBuf2].map((buf, i) => {
+          const src = this.loopSource(buf);
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.85;
+          this.lfo(0.047 + i * 0.023, 260, bp.frequency);
+          const pw = this.pan(i ? 0.7 : -0.7); src.connect(bp); bp.connect(pw); pw.connect(this.windGain);
+          return bp;
         });
 
-        // 3) Solar Plasma Acoustic Hum (SOHO/SDO-inspired warm convective chord)
-        this.solarGain = this.ctx.createGain();
-        this.solarGain.gain.value = 0.0;
-        const solFilt = this.ctx.createBiquadFilter();
-        solFilt.type = 'bandpass';
-        solFilt.frequency.value = 128;
-        solFilt.Q.value = 1.8;
-        solFilt.connect(this.solarGain);
-        this.solarGain.connect(this.master);
-        [64.0, 96.5].forEach((f) => {
-          const o = this.ctx.createOscillator();
-          o.type = 'sawtooth';
-          o.frequency.value = f;
-          const g = this.ctx.createGain();
-          g.gain.value = 0.08;
-          o.connect(g);
-          g.connect(solFilt);
-          o.start();
+        // 3) Boiling stellar plasma (convective rumble + resonant roar), timbre follows spectral class
+        this.starGain = ctx.createGain(); this.starGain.gain.value = 0;
+        this.starGain.connect(this.out(0.35));
+        const rumble = this.loopSource(this.brownBuf);
+        this.starLow = ctx.createBiquadFilter(); this.starLow.type = 'lowpass'; this.starLow.frequency.value = 180;
+        const boil = ctx.createGain(); boil.gain.value = 0.6;
+        this.lfo(0.37, 0.32, boil.gain);
+        rumble.connect(this.starLow); this.starLow.connect(boil); boil.connect(this.starGain);
+        const roarSrc = this.loopSource(this.pinkBuf2);
+        this.starRoar = ctx.createBiquadFilter(); this.starRoar.type = 'bandpass'; this.starRoar.frequency.value = 220; this.starRoar.Q.value = 5;
+        this.lfo(0.11, 70, this.starRoar.frequency);
+        const roarG = ctx.createGain(); roarG.gain.value = 0.35;
+        roarSrc.connect(this.starRoar); this.starRoar.connect(roarG); roarG.connect(this.starGain);
+
+        // 4) Black hole: beating sub-bass, eerie gliding "moan" (cf. NASA Perseus sonification) & abyssal rumble
+        this.bhGain = ctx.createGain(); this.bhGain.gain.value = 0;
+        this.bhGain.connect(this.out(0.45));
+        [31.0, 31.7].forEach((f) => {
+          const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+          const g = ctx.createGain(); g.gain.value = 0.2;
+          o.connect(g); g.connect(this.bhGain); o.start();
+        });
+        const moan = ctx.createOscillator(); moan.type = 'triangle'; moan.frequency.value = 58;
+        this.lfo(0.061, 14, moan.frequency);
+        this.lfo(0.023, 9, moan.frequency);
+        const moanBP = ctx.createBiquadFilter(); moanBP.type = 'bandpass'; moanBP.frequency.value = 210; moanBP.Q.value = 3;
+        this.lfo(0.05, 110, moanBP.frequency);
+        const moanG = ctx.createGain(); moanG.gain.value = 0.85;
+        const pm = this.pan(0, 0.019); moan.connect(moanBP); moanBP.connect(moanG); moanG.connect(pm); pm.connect(this.bhGain); moan.start();
+        const abyss = this.loopSource(this.brownBuf);
+        const abyssLP = ctx.createBiquadFilter(); abyssLP.type = 'lowpass'; abyssLP.frequency.value = 85;
+        const abyssG = ctx.createGain(); abyssG.gain.value = 0.42;
+        abyss.connect(abyssLP); abyssLP.connect(abyssG); abyssG.connect(this.bhGain);
+        // Quasar relativistic-jet hiss
+        this.qsoGain = ctx.createGain(); this.qsoGain.gain.value = 0;
+        this.qsoGain.connect(this.out(0.4));
+        const hiss = this.loopSource(this.pinkBuf);
+        const hissHP = ctx.createBiquadFilter(); hissHP.type = 'highpass'; hissHP.frequency.value = 2600;
+        const hissAM = ctx.createGain(); hissAM.gain.value = 0.5;
+        this.lfo(1.9, 0.3, hissAM.gain);
+        hiss.connect(hissHP); hissHP.connect(hissAM); hissAM.connect(this.qsoGain);
+
+        // 5) "Harmony of the spheres" planet tone
+        this.planetGain = ctx.createGain(); this.planetGain.gain.value = 0;
+        this.planetGain.connect(this.out(0.7));
+        this.planetOsc = [1, 1.5].map((mult, i) => {
+          const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 220 * mult;
+          this.lfo(4.6 + i * 0.7, 220 * mult * 0.0035, o.frequency);
+          const g = ctx.createGain(); g.gain.value = i ? 0.35 : 0.6;
+          const pp = this.pan(i ? 0.35 : -0.35, 0.05); o.connect(g); g.connect(pp); pp.connect(this.planetGain); o.start();
+          return { o, mult };
         });
 
-        // 4) Ethereal Nebula / Planet-Orbit Crystalline Shimmer Choir
-        this.nebulaGain = this.ctx.createGain();
-        this.nebulaGain.gain.value = 0.0;
-        this.nebulaGain.connect(this.master);
-        [293.66, 440.0, 587.33].forEach((f, idx) => {
-          const o = this.ctx.createOscillator();
-          o.type = 'sine';
-          o.frequency.value = f;
-          const g = this.ctx.createGain();
-          g.gain.value = idx === 0 ? 0.032 : 0.018;
-          o.connect(g);
-          g.connect(this.nebulaGain);
-          o.start();
+        if (!this.offline && typeof document !== 'undefined') {
+          document.addEventListener('visibilitychange', () => {
+            if (!this.ctx) return;
+            if (document.hidden && this.ctx.state === 'running') this.ctx.suspend();
+            else if (!document.hidden && this.enabled && this.ctx.state === 'suspended') this.ctx.resume();
+          });
+        }
+      },
+
+      // ---------- graph helpers ----------
+      out(send) {
+        const g = this.ctx.createGain();
+        g.connect(this.bus);
+        if (send > 0) {
+          const s = this.ctx.createGain(); s.gain.value = send;
+          g.connect(s); s.connect(this.revIn);
+        }
+        return g;
+      },
+      pan(value, driftHz) {
+        const ctx = this.ctx;
+        if (!ctx.createStereoPanner) return ctx.createGain();
+        const p = ctx.createStereoPanner();
+        p.pan.value = value;
+        if (driftHz) this.lfo(driftHz, Math.min(0.35, 1 - Math.abs(value)), p.pan);
+        return p;
+      },
+      lfo(freq, depth, param) {
+        const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+        const g = this.ctx.createGain(); g.gain.value = depth;
+        o.connect(g); g.connect(param); o.start(this.ctx.currentTime + Math.random() * 0.01);
+        return o;
+      },
+      loopSource(buf) {
+        const s = this.ctx.createBufferSource();
+        s.buffer = buf; s.loop = true;
+        s.loopStart = buf.xfade || 0; s.loopEnd = buf.duration;
+        s.start(this.ctx.currentTime, Math.random() * (buf.duration - (buf.xfade || 0) - 0.1) + (buf.xfade || 0));
+        return s;
+      },
+      makeNoise(seconds, color) {
+        const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * seconds);
+        const buf = ctx.createBuffer(1, n, sr);
+        const d = buf.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0, peak = 0;
+        for (let i = 0; i < n; i++) {
+          const w = Math.random() * 2 - 1;
+          let v;
+          if (color === 'brown') {
+            last = (last + 0.02 * w) / 1.02;
+            v = last * 3.5;
+          } else {
+            b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+            b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+            v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+          }
+          d[i] = v;
+          peak = Math.max(peak, Math.abs(v));
+        }
+        // Remove DC, normalise & cross-fade the tail into the head so the loop is seamless
+        let mean = 0;
+        for (let i = 0; i < n; i++) mean += d[i];
+        mean /= n;
+        const norm = 0.9 / Math.max(1e-6, peak + Math.abs(mean));
+        for (let i = 0; i < n; i++) d[i] = (d[i] - mean) * norm;
+        const F = Math.floor(sr * 0.08);
+        for (let i = 0; i < F; i++) {
+          const k = i / F;
+          d[n - F + i] = d[n - F + i] * (1 - k) + d[i] * k;
+        }
+        buf.xfade = F / sr;
+        return buf;
+      },
+      makeImpulse(seconds, decay) {
+        const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * seconds);
+        const ir = ctx.createBuffer(2, n, sr);
+        const pre = Math.floor(sr * 0.025);
+        for (let c = 0; c < 2; c++) {
+          const d = ir.getChannelData(c);
+          let lp = 0;
+          for (let i = pre; i < n; i++) {
+            const t = (i - pre) / (n - pre);
+            const a = 0.85 - 0.72 * t; // tail darkens over time
+            lp += a * ((Math.random() * 2 - 1) - lp);
+            const early = i < pre + sr * 0.09 && Math.random() < 0.004 ? (Math.random() * 2 - 1) * 1.8 : 0;
+            d[i] = (lp + early) * Math.pow(1 - t, decay);
+          }
+        }
+        return ir;
+      },
+      ramp(param, value, tc) {
+        if (!param || !Number.isFinite(value)) return;
+        const last = this._cache.get(param);
+        if (last !== undefined && Math.abs(last - value) <= 1e-4 + Math.abs(value) * 0.004) return;
+        this._cache.set(param, value);
+        param.setTargetAtTime(value, this.ctx.currentTime, tc || 0.5);
+      },
+      noiseShot(buf, when, dur) {
+        const s = this.ctx.createBufferSource();
+        s.buffer = buf;
+        s.start(when, Math.random() * Math.max(0.01, buf.duration - dur - 0.1), dur + 0.05);
+        return s;
+      },
+      bell(freq, when, gain, decay, panV, send) {
+        const ctx = this.ctx;
+        const dest = this.out(send === undefined ? 0.55 : send);
+        const pn = this.pan(panV || 0);
+        pn.connect(dest);
+        const partials = [[1, 1, 1], [2.76, 0.42, 0.55], [5.40, 0.20, 0.30], [8.93, 0.07, 0.16]];
+        partials.forEach(([mult, amp, dk]) => {
+          const f = freq * mult;
+          if (f > 15000) return;
+          const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+          const g = ctx.createGain();
+          const d = decay * dk;
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain * amp), when + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + d);
+          o.connect(g); g.connect(pn);
+          o.start(when); o.stop(when + d + 0.05);
         });
       },
+
       toggle(forceState) {
         this.init();
         if (!this.ctx) return false;
-        if (this.ctx.state === 'suspended') this.ctx.resume();
+        if (!this.offline && this.ctx.state === 'suspended') this.ctx.resume();
         this.enabled = forceState !== undefined ? forceState : !this.enabled;
         const now = this.ctx.currentTime;
         this.master.gain.cancelScheduledValues(now);
-        this.master.gain.setTargetAtTime(this.enabled ? 0.28 : 0.0, now, 0.35);
+        this.master.gain.setTargetAtTime(this.enabled ? 0.72 : 0.0, now, this.enabled ? 0.8 : 0.25);
+        this.regime = null;
+        this.starKey = null;
+        this.planetKey = null;
+        this._cache.clear();
         return this.enabled;
       },
+
       updateAmbience(focusedObj, logScale, warpIntensity, focusedPlanet, nowSec) {
-        if (!this.enabled || !this.ctx || !this.droneFilter) return;
-        const now = this.ctx.currentTime;
-        const isBH = focusedObj && focusedObj.cat === 'bh';
-        const isPulsar = focusedObj && (focusedObj.id === 'psr-b1919-21' || focusedObj.id === 'm1');
-        const isCloseStar = !focusedPlanet && focusedObj && focusedObj.cat === 'star' && logScale < -4.2;
-        const isNebOrPlanet = Boolean(focusedPlanet) || (focusedObj && (focusedObj.cat === 'nebula' || focusedObj.cat === 'galaxy'));
+        if (!this.enabled || !this.ctx || !this.padFilter) return;
+        const ctx = this.ctx;
+        const t = ctx.currentTime;
+        const w = Math.max(0, Math.min(1, warpIntensity || 0));
+        const obj = focusedObj || {};
+        const clamp01 = (x) => Math.max(0, Math.min(1, x));
+        const isBH = obj.cat === 'bh';
+        const isQSO = isBH && obj.morph === 'QSO';
+        const isNeb = obj.cat === 'nebula' && obj.morph !== 'CLUSTER';
 
-        const targetCutoff = isBH ? 115 : isCloseStar ? 270 : isNebOrPlanet ? 360 : 210;
-        this.droneFilter.frequency.setTargetAtTime(targetCutoff + warpIntensity * 420, now, 0.35);
-        this.bhGain.gain.setTargetAtTime(isBH ? 0.65 : 0.0, now, 0.45);
-        this.solarGain.gain.setTargetAtTime(isCloseStar ? Math.min(0.75, (-4.2 - logScale) * 0.55) : 0.0, now, 0.4);
-        this.nebulaGain.gain.setTargetAtTime(isNebOrPlanet ? 0.6 : 0.12, now, 0.55);
+        const regime = focusedPlanet ? 'planet'
+          : isBH && logScale < 8.5 ? 'bh'
+          : isNeb && logScale < 3.2 ? 'nebula'
+          : logScale < -2.2 ? 'system'
+          : logScale < 2.6 ? 'stellar'
+          : logScale < 5.4 ? 'galactic' : 'cosmic';
+        if (regime !== this.regime) {
+          this.regime = regime;
+          const chord = this.CHORDS[regime];
+          this.padVoices.forEach((v, i) => {
+            v.a.frequency.setTargetAtTime(chord[i], t, 1.6);
+            v.b.frequency.setTargetAtTime(chord[i], t, 1.9);
+          });
+        }
 
-        // Authentic Radio-Telescope Pulsar Beat (Crab M1 = fast 0.22s, PSR B1919+21 = 1.08s)
-        if (isPulsar && warpIntensity < 0.1) {
-          const period = focusedObj.id === 'm1' ? 0.22 : 1.08;
-          if (nowSec - this.lastPulsarTick >= period) {
+        // Pad: ducks & brightens through the warp tunnel
+        this.ramp(this.padGain.gain, 0.55 * (1 - 0.55 * w), 0.4);
+        this.ramp(this.padFilter.frequency, this.PAD_CUTOFF[regime] + w * 1100, 0.35);
+
+        // Close star: plasma timbre follows spectral class (hot O/B hiss higher, cool M dwarfs/giants growl lower)
+        const isStar = obj.cat === 'star' && !focusedPlanet;
+        const starAmt = isStar ? clamp01((-2.9 - logScale) / 1.3) : 0;
+        if (isStar && this.starKey !== obj.id) {
+          this.starKey = obj.id;
+          const sp = (obj.spec || 'G').charAt(0);
+          const lowF = { O: 420, B: 380, A: 300, F: 250, G: 200, K: 160, M: 120 }[sp] || 200;
+          this.ramp(this.starLow.frequency, lowF, 0.8);
+          this.ramp(this.starRoar.frequency, lowF * 1.25, 0.8);
+        }
+        this.ramp(this.starGain.gain, starAmt * 0.34 * (1 - w), 0.5);
+
+        // Cosmic wind swells with stellar proximity and becomes a rushing torrent during warp
+        this.ramp(this.windGain.gain, 0.05 + 0.08 * starAmt + 0.42 * w, 0.25);
+        this.windFilters.forEach((bp, i) => this.ramp(bp.frequency, 480 + i * 140 + w * 2300, 0.3));
+
+        // Black holes & quasars
+        const bhAmt = isBH ? 1 - clamp01((logScale - 7.6) / 1.4) : 0;
+        this.ramp(this.bhGain.gain, bhAmt * 0.75 * (1 - w), 0.9);
+        this.ramp(this.qsoGain.gain, isQSO ? bhAmt * 0.16 * (1 - w) : 0, 0.9);
+
+        // Planet tone: orbital period → pitch (Kepler's 3rd law, folded into one octave above G3)
+        if (focusedPlanet) {
+          const key = (focusedPlanet.star && focusedPlanet.star.id) + ':' + focusedPlanet.index;
+          if (key !== this.planetKey) {
+            this.planetKey = key;
+            const pl = focusedPlanet.planet || {};
+            const period = pl.periodYr || Math.pow(Math.max(0.05, pl.r || 1), 1.5);
+            let f = 330 / period;
+            while (f < 196) f *= 2;
+            while (f >= 392) f /= 2;
+            this.planetOsc.forEach(({ o, mult }) => o.frequency.setTargetAtTime(f * mult, t, 0.6));
+          }
+        } else {
+          this.planetKey = null;
+        }
+        this.ramp(this.planetGain.gain, focusedPlanet ? 0.075 * (1 - w) : 0, 0.8);
+
+        // Twinkling crystalline sparkles (pentatonic over the current chord root), drenched in reverb
+        const rate = this.SPARKLE_RATE[regime] * (1 - w);
+        if (rate > 0.01) {
+          if (!this.nextSparkle || this.nextSparkle < t - 2) this.nextSparkle = t + 0.5;
+          while (this.nextSparkle <= t + 0.05) {
+            const root = this.CHORDS[regime][0];
+            const scale = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3];
+            const oct = [4, 8, 8, 16][Math.floor(Math.random() * 4)];
+            const f = root * oct * scale[Math.floor(Math.random() * scale.length)];
+            this.bell(f, Math.max(t, this.nextSparkle), 0.018 + Math.random() * 0.026, 2.2 + Math.random() * 2.4, Math.random() * 1.6 - 0.8, 0.95);
+            this.nextSparkle += -Math.log(1 - Math.random() * 0.999) / rate;
+          }
+        } else {
+          this.nextSparkle = 0;
+        }
+
+        // Authentic radio-telescope pulsar beats (Crab M1 fast, PSR B1919+21 = 1.337 s)
+        const isPulsar = obj.id === 'psr-b1919-21' || obj.id === 'm1';
+        if (isPulsar && w < 0.1) {
+          const period = obj.id === 'm1' ? 0.22 : 1.337;
+          if (nowSec - this.lastPulsarTick >= period || nowSec < this.lastPulsarTick) {
             this.lastPulsarTick = nowSec;
-            this.playPulsarBeat(focusedObj.id === 'm1' ? 880 : 620);
+            this.playPulsarBeat(obj.id === 'm1' ? 880 : 620);
           }
         }
       },
+
       playPulsarBeat(freq = 720) {
         if (!this.enabled || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.055);
+        const ctx = this.ctx, now = ctx.currentTime;
+        const dest = this.out(0.35);
+        const o = ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(freq, now);
+        o.frequency.exponentialRampToValueAtTime(freq * 0.35, now + 0.06);
+        const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.065, now + 0.006);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
-        osc.connect(g);
-        g.connect(this.master);
-        osc.start(now);
-        osc.stop(now + 0.07);
+        g.gain.exponentialRampToValueAtTime(0.09, now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+        o.connect(g); g.connect(dest); o.start(now); o.stop(now + 0.1);
+        const n = this.noiseShot(this.pinkBuf, now, 0.03);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq * 2.2; bp.Q.value = 2;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.06, now);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+        n.connect(bp); bp.connect(ng); ng.connect(dest);
       },
+
       playSelect(freq = 520) {
         if (!this.enabled || !this.ctx) return;
         const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.14);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.07, now + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-        osc.connect(g);
-        g.connect(this.master);
-        osc.start(now);
-        osc.stop(now + 0.24);
+        this.bell(freq, now, 0.075, 2.6, 0, 0.5);
+        this.bell(freq * 1.5, now + 0.07, 0.03, 1.8, 0.25, 0.7);
       },
+
       playArrivalChime() {
         if (!this.enabled || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        [392.0, 587.33].forEach((f, idx) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(f, now + idx * 0.05);
-          g.gain.setValueAtTime(0.0001, now + idx * 0.05);
-          g.gain.exponentialRampToValueAtTime(0.05, now + idx * 0.05 + 0.04);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.05 + 0.75);
-          osc.connect(g);
-          g.connect(this.master);
-          osc.start(now + idx * 0.05);
-          osc.stop(now + idx * 0.05 + 0.8);
+        const ctx = this.ctx, now = ctx.currentTime;
+        // Glassy rising arpeggio
+        [392.0, 587.33, 880.0, 1318.5].forEach((f, i) => this.bell(f, now + i * 0.11, 0.05 - i * 0.008, 3.2 - i * 0.4, -0.45 + i * 0.3, 0.75));
+        // Soft orchestral swell (root, fifth, ninth) blooming into the reverb
+        const dest = this.out(0.85);
+        [196.0, 293.66, 440.0].forEach((f, i) => {
+          const o = ctx.createOscillator(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = f; o.detune.value = (i - 1) * 6;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(0.035, now + 0.55);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 4.0);
+          o.connect(g); g.connect(dest); o.start(now); o.stop(now + 4.1);
         });
       },
+
       playWarp(durationMs = 1800) {
         if (!this.enabled || !this.ctx) return;
-        const now = this.ctx.currentTime;
+        const ctx = this.ctx, now = ctx.currentTime;
         const dur = Math.max(0.8, durationMs / 1000);
-        const osc = this.ctx.createOscillator();
-        const osc2 = this.ctx.createOscillator();
-        const filter = this.ctx.createBiquadFilter();
-        const g = this.ctx.createGain();
+        const env = (g, peak, peakAt, end) => {
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(peak, now + peakAt);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + end);
+        };
 
-        osc.type = 'sawtooth';
-        osc2.type = 'sine';
-        osc.frequency.setValueAtTime(48, now);
-        osc.frequency.exponentialRampToValueAtTime(240, now + dur * 0.46);
-        osc.frequency.exponentialRampToValueAtTime(38, now + dur);
+        // 1) Stereo spacetime whoosh (band-passed noise sweeping up then down, panning across)
+        [this.pinkBuf, this.pinkBuf2].forEach((buf, i) => {
+          const s = this.noiseShot(buf, now, dur + 0.4);
+          const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.3;
+          bp.frequency.setValueAtTime(180, now);
+          bp.frequency.exponentialRampToValueAtTime(2800 + i * 500, now + dur * 0.45);
+          bp.frequency.exponentialRampToValueAtTime(220, now + dur);
+          const g = ctx.createGain(); env(g, 0.42, dur * 0.4, dur + 0.35);
+          const p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+          if (p.pan) { p.pan.setValueAtTime(i ? 0.8 : -0.8, now); p.pan.linearRampToValueAtTime(i ? -0.3 : 0.3, now + dur); }
+          s.connect(bp); bp.connect(g); g.connect(p); p.connect(this.out(0.4));
+        });
 
-        osc2.frequency.setValueAtTime(96, now);
-        osc2.frequency.exponentialRampToValueAtTime(480, now + dur * 0.44);
-        osc2.frequency.exponentialRampToValueAtTime(74, now + dur);
+        // 2) Tonal riser (Doppler-shifted engine harmonic)
+        const riserDest = this.out(0.5);
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+        lp.connect(riserDest);
+        [[70, 'sine', 1], [105, 'triangle', 0.5]].forEach(([f0, type, amp]) => {
+          const o = ctx.createOscillator(); o.type = type;
+          o.frequency.setValueAtTime(f0, now);
+          o.frequency.exponentialRampToValueAtTime(f0 * 7.5, now + dur * 0.46);
+          o.frequency.exponentialRampToValueAtTime(f0 * 0.8, now + dur);
+          const g = ctx.createGain(); env(g, 0.11 * amp, dur * 0.4, dur);
+          o.connect(g); g.connect(lp); o.start(now); o.stop(now + dur + 0.05);
+        });
 
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(140, now);
-        filter.frequency.exponentialRampToValueAtTime(1150, now + dur * 0.46);
-        filter.frequency.exponentialRampToValueAtTime(110, now + dur);
+        // 3) Low engine growl
+        const eng = ctx.createBiquadFilter(); eng.type = 'lowpass'; eng.Q.value = 2;
+        eng.frequency.setValueAtTime(140, now);
+        eng.frequency.exponentialRampToValueAtTime(520, now + dur * 0.45);
+        eng.frequency.exponentialRampToValueAtTime(110, now + dur);
+        eng.connect(this.out(0.2));
+        [41.2, 41.9].forEach((f) => {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+          const g = ctx.createGain(); env(g, 0.10, dur * 0.35, dur);
+          o.connect(g); g.connect(eng); o.start(now); o.stop(now + dur + 0.05);
+        });
 
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.exponentialRampToValueAtTime(0.20, now + dur * 0.35);
-        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-        osc.connect(filter);
-        osc2.connect(filter);
-        filter.connect(g);
-        g.connect(this.master);
-        osc.start(now);
-        osc2.start(now);
-        osc.stop(now + dur + 0.05);
-        osc2.stop(now + dur + 0.05);
+        // 4) Arrival boom: sub drop + thump, timed to drop out of warp
+        const tb = now + dur * 0.96;
+        const boomDest = this.out(0.45);
+        const sub = ctx.createOscillator(); sub.type = 'sine';
+        sub.frequency.setValueAtTime(74, tb);
+        sub.frequency.exponentialRampToValueAtTime(27, tb + 1.1);
+        const sg = ctx.createGain();
+        sg.gain.setValueAtTime(0.0001, tb);
+        sg.gain.exponentialRampToValueAtTime(0.42, tb + 0.02);
+        sg.gain.exponentialRampToValueAtTime(0.0001, tb + 1.7);
+        sub.connect(sg); sg.connect(boomDest); sub.start(tb); sub.stop(tb + 1.8);
+        const th = this.noiseShot(this.brownBuf, tb, 0.9);
+        const thLP = ctx.createBiquadFilter(); thLP.type = 'lowpass'; thLP.frequency.value = 220;
+        const thG = ctx.createGain();
+        thG.gain.setValueAtTime(0.0001, tb);
+        thG.gain.exponentialRampToValueAtTime(0.35, tb + 0.015);
+        thG.gain.exponentialRampToValueAtTime(0.0001, tb + 0.85);
+        th.connect(thLP); thLP.connect(thG); thG.connect(boomDest);
       }
     };
 
