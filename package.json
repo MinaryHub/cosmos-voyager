@@ -5,6 +5,6 @@
   "description": "COSMOS VOYAGER — Interactive 3D Universe Navigator with real astrodynamics, stellar astrophysics, and warp drive",
   "scripts": {
     "dev": "npx serve .",
-    "build": "mkdir -p public && cp index.html public/index.html"
+    "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons && cp -r icons public/icons"
   }
 }
