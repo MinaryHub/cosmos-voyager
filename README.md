@@ -35,6 +35,10 @@
 - **천체 클릭 / 더블클릭 (`Enter`)**: 실시간 거리·운동 속도 확인 / 즉시 워프 이동
 - **`G`**: GPU 딥스카이 렌더링 ↔ 기본(경량) 2D 렌더링 전환 (URL에 `?gfx=lite`를 붙이면 처음부터 경량 모드로 시작)
 
+## 앱 등록용 이미지 · 아이콘
+
+App Store, Google Play, 데스크톱용 스크린샷과 피처 그래픽은 [`screenshots/`](screenshots/)에, 앱 아이콘 세트는 [`icons/`](icons/)에 있습니다. 크기와 용도는 [`screenshots/README.md`](screenshots/README.md)에 정리했습니다.
+
 ## Vercel 배포
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fknoxxr%2Fcosmos-voyager&project-name=cosmos-voyager&repository-name=cosmos-voyager)
