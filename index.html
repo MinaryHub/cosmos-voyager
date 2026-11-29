@@ -15,10 +15,10 @@
     :root {
       --background: #010308;
       --card: #060b16;
-      --foreground: #eaf2ff;
-      --muted-foreground: #7f97b8;
+      --foreground: #eef4fb;
+      --muted-foreground: #7b8ca3;
       --border: rgba(160, 198, 240, 0.15);
-      --primary: #e9be78;
+      --primary: #cfe6ff;
       --primary-foreground: #070b14;
       --secondary: rgba(125, 175, 235, 0.12);
     }
@@ -2757,17 +2757,18 @@
       _cache: new Map(),
 
       CHORDS: {
-        // Voiced high enough to stay audible on phone/laptop speakers; the sub layers carry the deep end
-        system:   [146.83, 220.0, 329.63, 369.99], // D lydian colour — warm, hopeful
-        planet:   [146.83, 220.0, 293.66, 440.0],  // open D fifths under the planet tone
-        stellar:  [130.81, 196.0, 293.66, 311.13], // C minor add9 — lonely interstellar dark
-        nebula:   [196.0, 293.66, 440.0, 493.88],  // G sus — luminous, suspended
-        galactic: [110.0, 164.81, 246.94, 329.63], // A aeolian sus — slow, rotating grandeur
-        cosmic:   [87.31, 130.81, 196.0, 293.66],  // stacked fifths from F2 — vast, ancient
-        bh:       [82.41, 123.47, 174.61, 261.63]  // E/F tritone — gravity, unease
+        // "Cold sublime": open fifths, fourths & octaves only — no thirds, so no major/minor sentiment, just
+        // vast, clear, indifferent consonance. Voiced high enough for phone speakers; subs carry the deep end.
+        system:   [146.83, 220.0, 293.66, 440.0],  // D–A–D–A
+        planet:   [146.83, 220.0, 293.66, 587.33], // D open fifth under the planet tone
+        stellar:  [130.81, 196.0, 261.63, 392.0],  // C–G–C–G
+        nebula:   [196.0, 293.66, 392.0, 587.33],  // G–D–G–D, luminous and unmoved
+        galactic: [110.0, 164.81, 220.0, 329.63],  // A–E–A–E
+        cosmic:   [87.31, 130.81, 174.61, 261.63], // F–C–F–C, ancient and empty
+        bh:       [82.41, 116.54, 164.81, 233.08]  // E–B♭ tritones — the one interval that does not resolve
       },
       PAD_CUTOFF: { system: 900, planet: 1100, stellar: 700, nebula: 1300, galactic: 780, cosmic: 620, bh: 480 },
-      SPARKLE_RATE: { system: 0.20, planet: 0.45, stellar: 0.34, nebula: 1.10, galactic: 0.30, cosmic: 0.22, bh: 0.10 },
+      SPARKLE_RATE: { system: 0.12, planet: 0.28, stellar: 0.20, nebula: 0.65, galactic: 0.18, cosmic: 0.12, bh: 0.05 },
 
       init(ctxOverride) {
         if (this.ctx) return;
@@ -2815,8 +2816,8 @@
         const pans = [-0.15, 0.45, -0.55, 0.25];
         this.padVoices = chord.map((f, i) => {
           const g = ctx.createGain(); g.gain.value = amps[i];
-          this.lfo(0.031 + i * 0.017, amps[i] * 0.35, g.gain);
-          const a = ctx.createOscillator(); a.type = i < 2 ? 'sine' : 'triangle'; a.frequency.value = f; a.detune.value = -5;
+          this.lfo(0.031 + i * 0.017, amps[i] * 0.16, g.gain);
+          const a = ctx.createOscillator(); a.type = 'sine'; a.frequency.value = f; a.detune.value = -5;
           const b = ctx.createOscillator(); b.type = 'sine'; b.frequency.value = f; b.detune.value = 7;
           a.connect(g); b.connect(g);
           const pv = this.pan(pans[i], 0.022 + i * 0.011); g.connect(pv); pv.connect(this.padFilter);
@@ -3143,26 +3144,26 @@
 
       playSelect(freq = 520) {
         if (!this.enabled || !this.ctx) return;
+        // A single precise glass tick — acknowledged, nothing more
         const now = this.ctx.currentTime;
-        this.bell(freq, now, 0.075, 2.6, 0, 0.5);
-        this.bell(freq * 1.5, now + 0.07, 0.03, 1.8, 0.25, 0.7);
+        this.bell(freq * 2, now, 0.06, 0.9, 0, 0.35);
       },
 
       playArrivalChime() {
         if (!this.enabled || !this.ctx) return;
         const ctx = this.ctx, now = ctx.currentTime;
-        // Glassy rising arpeggio
-        [392.0, 587.33, 880.0, 1318.5].forEach((f, i) => this.bell(f, now + i * 0.11, 0.05 - i * 0.008, 3.2 - i * 0.4, -0.45 + i * 0.3, 0.75));
-        // Soft orchestral swell (root, fifth, ninth) blooming into the reverb
-        const dest = this.out(0.85);
-        [196.0, 293.66, 440.0].forEach((f, i) => {
-          const o = ctx.createOscillator(); o.type = i ? 'sine' : 'triangle'; o.frequency.value = f; o.detune.value = (i - 1) * 6;
-          const g = ctx.createGain();
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.exponentialRampToValueAtTime(0.035, now + 0.55);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + 4.0);
-          o.connect(g); g.connect(dest); o.start(now); o.stop(now + 4.1);
-        });
+        // Decisive arrival: one low impact, one pure high tone and its fifth, left to ring out into the void
+        const dest = this.out(0.6);
+        const o = ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(98, now);
+        o.frequency.exponentialRampToValueAtTime(49, now + 0.5);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.16, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+        o.connect(g); g.connect(dest); o.start(now); o.stop(now + 1.9);
+        this.bell(1174.66, now + 0.02, 0.045, 4.5, -0.2, 0.85);
+        this.bell(1760.0, now + 0.02, 0.016, 3.5, 0.25, 0.9);
       },
 
       playWarp(durationMs = 1800) {
@@ -3217,19 +3218,19 @@
         const tb = now + dur * 0.96;
         const boomDest = this.out(0.45);
         const sub = ctx.createOscillator(); sub.type = 'sine';
-        sub.frequency.setValueAtTime(74, tb);
-        sub.frequency.exponentialRampToValueAtTime(27, tb + 1.1);
+        sub.frequency.setValueAtTime(78, tb);
+        sub.frequency.exponentialRampToValueAtTime(27, tb + 0.55);
         const sg = ctx.createGain();
         sg.gain.setValueAtTime(0.0001, tb);
-        sg.gain.exponentialRampToValueAtTime(0.42, tb + 0.02);
-        sg.gain.exponentialRampToValueAtTime(0.0001, tb + 1.7);
-        sub.connect(sg); sg.connect(boomDest); sub.start(tb); sub.stop(tb + 1.8);
+        sg.gain.exponentialRampToValueAtTime(0.46, tb + 0.006);
+        sg.gain.exponentialRampToValueAtTime(0.0001, tb + 1.0);
+        sub.connect(sg); sg.connect(boomDest); sub.start(tb); sub.stop(tb + 1.1);
         const th = this.noiseShot(this.brownBuf, tb, 0.9);
         const thLP = ctx.createBiquadFilter(); thLP.type = 'lowpass'; thLP.frequency.value = 220;
         const thG = ctx.createGain();
         thG.gain.setValueAtTime(0.0001, tb);
-        thG.gain.exponentialRampToValueAtTime(0.35, tb + 0.015);
-        thG.gain.exponentialRampToValueAtTime(0.0001, tb + 0.85);
+        thG.gain.exponentialRampToValueAtTime(0.38, tb + 0.004);
+        thG.gain.exponentialRampToValueAtTime(0.0001, tb + 0.45);
         th.connect(thLP); thLP.connect(thG); thG.connect(boomDest);
       }
     };
@@ -3323,9 +3324,9 @@
           float bulgeCore = exp(-pow(l / 0.09, 2.0) - pow(b / 0.055, 2.0));
 
           float starClouds = (thin * 1.10 + thick * 0.07) * lonProf * (0.22 + 1.45 * clump * clump) * (0.62 + 0.76 * fine);
-          vec3 diskCol = mix(vec3(0.66, 0.74, 0.92), vec3(1.0, 0.88, 0.72), smoothstep(-0.3, 0.9, cl));
+          vec3 diskCol = mix(vec3(0.70, 0.80, 0.98), vec3(0.96, 0.93, 0.88), smoothstep(-0.3, 0.9, cl));
           vec3 col = diskCol * starClouds * 0.52;
-          col += vec3(1.0, 0.80, 0.56) * (bulge * 0.42 + bulgeCore * 0.55) * (0.6 + 0.8 * clump);
+          col += vec3(0.98, 0.91, 0.80) * (bulge * 0.42 + bulgeCore * 0.55) * (0.6 + 0.8 * clump);
           col *= 0.82 + 0.36 * grain * smoothstep(0.0, 0.4, thin + bulge);
 
           // Interstellar dust: Great Rift, Coalsack-like knots & filamentary lanes (blue light absorbed most → reddening)
@@ -3335,12 +3336,12 @@
           float fil = ridged(g * 19.0 + vec3(7.0, 2.0, 5.0));
           float tau = dustLayer * rift * (smoothstep(0.40, 0.68, dn) * 2.2 + pow(fil, 3.0) * 1.6);
           tau += exp(-abs(b) / 0.10) * smoothstep(0.60, 0.78, fbm(g * 6.0 + 21.0)) * pow(fil, 2.0) * 1.2;
-          col *= exp(-tau * vec3(0.92, 1.10, 1.38));
+          col *= exp(-tau * 1.2 * vec3(0.92, 1.10, 1.38));
 
           // Emission (H-alpha HII regions), O-III wisps & faint high-latitude galactic cirrus
           float hiiN = fbm(g * 13.0 + 41.0);
           float hii = smoothstep(0.60, 0.82, hiiN) * exp(-abs(b) / 0.055) * (0.4 + 0.6 * lonProf);
-          col += vec3(0.95, 0.20, 0.34) * hii * 0.42 * (0.6 + 0.8 * fine);
+          col += vec3(0.80, 0.16, 0.26) * hii * 0.24 * (0.6 + 0.8 * fine);
           float oiii = smoothstep(0.66, 0.86, fbm(g * 10.0 + 63.0)) * exp(-abs(b) / 0.09);
           col += vec3(0.20, 0.58, 0.80) * oiii * 0.10;
           float cirrus = smoothstep(0.52, 0.86, fbm(g * 3.2 + 90.0)) * (1.0 - thin);
@@ -3381,7 +3382,7 @@
           }
           float ch = max(dot(d, uHostDir), 0.0);
           col += vec3(0.80, 0.62, 0.42) * uEllip * (0.010 + 0.05 * pow(ch, 3.0) + 0.06 * pow(ch, 28.0));
-          col += vec3(0.0010, 0.0014, 0.0028);
+          col += vec3(0.0006, 0.0009, 0.0020);
           return col;
         }
       `;
@@ -3450,7 +3451,7 @@
           vCore = 0.55 + 1.15 * m * m;
           vHalo = m > 0.55 ? (3.0 + 20.0 * pow((m - 0.55) / 0.45, 1.6)) : 0.0;
           vSpike = smoothstep(0.74, 0.95, m);
-          float hs = max(vCore * 2.6, vHalo * 1.0 + vSpike * 14.0) + 0.75;
+          float hs = max(vCore * 2.6, vHalo * 1.0 + vSpike * 46.0) + 0.75;
           hs = min(hs, uMaxPt * 0.5 / uPx);
           vHalf = hs;
           vCol = aCol;
@@ -3471,6 +3472,12 @@
             sp = sp * sp * vSpike * 0.55;
           }
           vec3 c = vCol * vB * (core + halo + sp) + vec3(1.0) * vB * core * core * 0.35;
+          // Cold anamorphic lens streak (horizontal, ice-blue) on the brightest stars only
+          if (vSpike > 0.0) {
+            float ax = abs(q.x) / vHalf;
+            float an = exp(-abs(q.y) / 0.45) * pow(max(0.0, 1.0 - ax), 2.2) * vSpike;
+            c += vec3(0.55, 0.78, 1.0) * an * vB * 0.16;
+          }
           gl_FragColor = vec4(c, 0.0);
         }
       `;
@@ -3518,10 +3525,10 @@
         uniform vec3 uN; uniform vec3 uE1; uniform vec3 uE2;
         uniform float uTime; uniform float uRin; uniform float uRout; uniform float uLum; uniform float uHot; uniform float uSeed; uniform float uStarAmt;
         vec3 blackbody(float t) {
-          vec3 c = vec3(1.0, 0.24, 0.05);
-          c = mix(c, vec3(1.0, 0.56, 0.20), smoothstep(0.20, 0.62, t));
-          c = mix(c, vec3(1.0, 0.86, 0.66), smoothstep(0.62, 1.10, t));
-          c = mix(c, vec3(0.80, 0.88, 1.0), smoothstep(1.15, 1.95, t));
+          vec3 c = vec3(0.50, 0.30, 0.28);
+          c = mix(c, vec3(0.86, 0.74, 0.66), smoothstep(0.20, 0.62, t));
+          c = mix(c, vec3(0.95, 0.95, 0.96), smoothstep(0.62, 1.10, t));
+          c = mix(c, vec3(0.72, 0.85, 1.0), smoothstep(1.15, 1.95, t));
           return c;
         }
         // Keplerian shear advection with two cross-faded phases so the turbulence never winds into aliasing stripes
@@ -3649,9 +3656,9 @@
             if (uMorph > 4.5) {
               armMask *= 0.25; bulge = exp(-pow(rr / 0.16, 0.8) * 1.4) * 1.3;
             }
-            col += vec3(1.0, 0.84, 0.62) * disk * 0.42 * (0.75 + 0.5 * n1);
+            col += vec3(0.96, 0.91, 0.82) * disk * 0.42 * (0.75 + 0.5 * n1);
             col += mix(vec3(0.62, 0.76, 1.0), uTint, 0.25) * disk * armMask * (arm * 0.85 + armSharp * 0.9) * (0.45 + 0.9 * n2) * 1.25;
-            col += vec3(1.0, 0.90, 0.72) * bulge * 1.15;
+            col += vec3(0.98, 0.94, 0.86) * bulge * 1.15;
             col += vec3(1.0, 0.86, 0.64) * bar * 0.75 * (0.7 + 0.5 * n2);
             float knots = smoothstep(0.66, 0.86, n3) * armSharp * armMask;
             col += vec3(1.0, 0.30, 0.50) * knots * disk * 2.2;
@@ -3729,15 +3736,15 @@
             float fil = ridged(Q * 2.7 + 3.0);
             float wisps = smoothstep(0.30, 0.75, gas);
             float ha = (pow(gas, 2.6) * 2.0 * wisps + pow(fil, 4.0) * 1.1) * env;
-            float o3 = pow(fbm(Q * 2.3 + 9.0), 2.0) * exp(-r * 3.0) * 2.4;
+            float o3 = pow(fbm(Q * 2.3 + 9.0), 2.0) * exp(-r * 1.9) * 2.6 * (0.4 + 0.6 * env);
             float s2 = pow(fbm(Q * 3.4 + 17.0), 3.0) * env * 1.2;
             float dn = fbm(Q * 2.1 + 31.0);
             dust = smoothstep(0.50, 0.64, dn) * env * smoothstep(0.08, 0.35, r);
             float rim = (smoothstep(0.44, 0.50, dn) - smoothstep(0.50, 0.55, dn)) * env;
-            col += vec3(0.98, 0.20, 0.36) * ha * 0.72;
-            col += vec3(0.18, 0.78, 0.86) * o3 * 0.50;
+            col += vec3(0.86, 0.12, 0.30) * ha * 0.50;
+            col += vec3(0.16, 0.74, 0.92) * o3 * 0.78;
             col += vec3(0.70, 0.06, 0.14) * s2 * 0.40;
-            col += vec3(1.0, 0.70, 0.45) * rim * 0.45;
+            col += vec3(0.80, 0.90, 1.0) * rim * 0.50;
             col += vec3(0.92, 0.96, 1.0) * (exp(-r * r * 70.0) * 0.9 + exp(-r * r * 9.0) * 0.10);
           } else if (uKind < 1.5) {
             vec2 e = p * vec2(1.0, 1.28);
@@ -3906,8 +3913,8 @@
       const starData = new Float32Array(STAR_COUNT * 8);
       {
         const rng = mulberry32(8675309);
-        const pal = [[0.60, 0.72, 1.0], [0.78, 0.86, 1.0], [0.96, 0.97, 1.0], [1.0, 0.94, 0.84], [1.0, 0.82, 0.62], [1.0, 0.68, 0.48]];
-        const wts = [0.06, 0.18, 0.22, 0.22, 0.21, 0.11];
+        const pal = [[0.60, 0.72, 1.0], [0.78, 0.86, 1.0], [0.96, 0.97, 1.0], [1.0, 0.95, 0.88], [1.0, 0.88, 0.76], [1.0, 0.78, 0.64]];
+        const wts = [0.08, 0.22, 0.26, 0.20, 0.16, 0.08];
         const Vmin = -1.5, Vmax = 8.6;
         for (let i = 0; i < STAR_COUNT; i++) {
           const u = Math.max(1e-7, rng());
@@ -3947,7 +3954,7 @@
           const th = rng() * Math.PI * 2, z = rng() * 2 - 1, s = Math.sqrt(1 - z * z);
           const size = 0.7 + Math.pow(rng(), 3.2) * 6.5;
           const roll = rng();
-          const col = roll < 0.35 ? [1.0, 0.84, 0.60] : roll < 0.75 ? [0.74, 0.82, 1.0] : roll < 0.9 ? [1.0, 0.62, 0.48] : [0.95, 0.70, 0.88];
+          const col = roll < 0.35 ? [0.95, 0.90, 0.82] : roll < 0.75 ? [0.74, 0.82, 1.0] : roll < 0.9 ? [1.0, 0.62, 0.48] : [0.95, 0.70, 0.88];
           const br = (0.20 + rng() * 0.42) * (size > 3 ? 1.35 : 1.0);
           const o = i * 10;
           galData[o] = s * Math.cos(th); galData[o + 1] = z; galData[o + 2] = s * Math.sin(th);
@@ -4105,8 +4112,8 @@
 
       // Ray-traced black hole sprite; returns the GL-canvas sub-rectangle holding the image
       const BH_PROFILE = {
-        'sgr-a': { hot: 0.80, lum: 0.40, rout: 8.5, tilt: 0.30 },
-        'm87': { hot: 0.95, lum: 0.46, rout: 9.5, tilt: 0.34 },
+        'sgr-a': { hot: 1.10, lum: 0.40, rout: 8.5, tilt: 0.30 },
+        'm87': { hot: 1.15, lum: 0.46, rout: 9.5, tilt: 0.34 },
         'cygx1': { hot: 1.45, lum: 0.55, rout: 7.5, tilt: 0.40 },
         'ton618': { hot: 1.50, lum: 0.80, rout: 10.5, tilt: 0.28 },
         '3c273': { hot: 1.40, lum: 0.72, rout: 10, tilt: -0.36 },
@@ -4289,7 +4296,7 @@
           mainCtx.imageSmoothingEnabled = true;
           mainCtx.globalAlpha = Math.min(1, strength * 0.75);
           mainCtx.drawImage(b, 0, 0, W, H);
-          mainCtx.globalAlpha = Math.min(1, strength * 0.9);
+          mainCtx.globalAlpha = Math.min(1, strength * 0.5);
           mainCtx.drawImage(c, 0, 0, W, H);
           mainCtx.restore();
         }
@@ -5287,7 +5294,7 @@
           } else {
             // Subtle optical telescope deep-sky reticle (tilted ellipse for galaxies, diamond for nebulae/BHs)
             ctx.translate(proj.x, proj.y);
-            ctx.strokeStyle = isSelected ? '#e9be78' : isHovered ? '#ffffff' : 'rgba(155, 205, 245, 0.55)';
+            ctx.strokeStyle = isSelected ? '#d6ecff' : isHovered ? '#ffffff' : 'rgba(155, 205, 245, 0.55)';
             ctx.lineWidth = isSelected || isHovered ? 1.3 : 1;
             if (obj.cat === 'galaxy') {
               ctx.rotate(-0.45);
@@ -5309,7 +5316,7 @@
           ctx.restore();
 
           if (isSelected || isHovered) {
-            ctx.strokeStyle = isSelected ? '#e9be78' : 'rgba(220, 238, 255, 0.78)';
+            ctx.strokeStyle = isSelected ? '#d6ecff' : 'rgba(220, 238, 255, 0.78)';
             ctx.lineWidth = isSelected ? 1.4 : 1;
             ctx.beginPath();
             ctx.arc(proj.x, proj.y, 13, 0, Math.PI * 2);
@@ -5471,7 +5478,7 @@
         // Selection / Hover Reticle
         if (isSelected || isHovered) {
           const rr = Math.max(13, Math.min(26, spriteRadius + 5));
-          ctx.strokeStyle = isSelected ? '#e8b86d' : 'rgba(220, 235, 255, 0.75)';
+          ctx.strokeStyle = isSelected ? '#d6ecff' : 'rgba(220, 235, 255, 0.75)';
           ctx.lineWidth = isSelected ? 1.5 : 1;
           ctx.beginPath();
           ctx.arc(proj.x, proj.y, rr, 0, Math.PI * 2);
@@ -5509,6 +5516,20 @@
       // 7B) Cinematic optical bloom: bright stars, accretion disks & galaxy cores bleed light like a real lens
       if (gpuSky && CosmicGL.quality >= 2) {
         Bloom.apply(canvas, ctx, W, H, 0.62 + warpIntensity * 0.45);
+      }
+
+      // 7C) "Cold sublime" cinematic grade: bleed out warmth, push mids toward steel-blue, keep the void truly black
+      if (gpuSky) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'saturation';
+        ctx.globalAlpha = 0.30;
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.globalAlpha = 0.30;
+        ctx.fillStyle = '#3d6fa8';
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
       }
 
       // 8) Draw Non-Overlapping Clickable Labels (tapping ANY label selects that star/galaxy!)
@@ -5551,7 +5572,7 @@
 
           if (lb.isHovered || lb.isSelected) {
             ctx.fillStyle = lb.isSelected ? 'rgba(10, 16, 28, 0.78)' : 'rgba(12, 20, 34, 0.68)';
-            ctx.strokeStyle = lb.isSelected ? 'rgba(233, 190, 120, 0.55)' : 'rgba(170, 210, 245, 0.42)';
+            ctx.strokeStyle = lb.isSelected ? 'rgba(214, 236, 255, 0.62)' : 'rgba(170, 210, 245, 0.42)';
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.roundRect
@@ -5561,7 +5582,7 @@
             ctx.stroke();
           }
 
-          ctx.fillStyle = lb.isSelected ? '#f5d293' : lb.isHovered ? '#ffffff' : lb.isFocused ? '#ffffff' : lb.isSky ? 'rgba(175, 212, 245, 0.74)' : 'rgba(220, 232, 248, 0.82)';
+          ctx.fillStyle = lb.isSelected ? '#eaf5ff' : lb.isHovered ? '#ffffff' : lb.isFocused ? '#ffffff' : lb.isSky ? 'rgba(175, 212, 245, 0.74)' : 'rgba(220, 232, 248, 0.82)';
           ctx.fillText(text, lx, ly);
         }
       }
@@ -6241,8 +6262,8 @@
           ctx.globalCompositeOperation = 'lighter';
           const haloR = half * (isQuasar ? 1.55 : 1.05);
           const hg = ctx.createRadialGradient(proj.x, proj.y, r * 0.3, proj.x, proj.y, haloR);
-          hg.addColorStop(0, isQuasar ? 'rgba(200, 225, 255, 0.22)' : 'rgba(255, 196, 130, 0.07)');
-          hg.addColorStop(0.4, isQuasar ? 'rgba(140, 180, 255, 0.10)' : 'rgba(230, 140, 70, 0.05)');
+          hg.addColorStop(0, isQuasar ? 'rgba(200, 225, 255, 0.22)' : 'rgba(200, 222, 255, 0.07)');
+          hg.addColorStop(0.4, isQuasar ? 'rgba(140, 180, 255, 0.10)' : 'rgba(140, 175, 230, 0.04)');
           hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
           ctx.fillStyle = hg;
           ctx.beginPath();
@@ -6435,7 +6456,7 @@
       }
 
       const hudColor = 'rgba(175, 212, 245, 0.28)';
-      const hudAccent = 'rgba(233, 190, 120, 0.68)';
+      const hudAccent = 'rgba(206, 232, 255, 0.72)';
 
       // 2) Ultra-Minimal Central Optical Reticle (auto-fades during star close-up so photosphere shines unobstructed)
       if (!(state.focusedObj && state.focusedObj.cat === 'star' && state.logScale < -4.2)) {
@@ -6685,7 +6706,7 @@
           ctx.restore();
           if (state.showLabels) {
             ctx.font = '11px system-ui, sans-serif';
-            ctx.fillStyle = '#f5d293';
+            ctx.fillStyle = '#e4f2ff';
             ctx.fillText(`${b.name} (${b.periodYr < 1 ? (b.periodYr * 365.25).toFixed(1) + '일' : b.periodYr + '년'})`, bp.x + sr * 0.65, bp.y + 3);
           }
         }
@@ -7323,7 +7344,7 @@
       // Selected Star glowing marker
       const tx = mapX(astro.tempK);
       const ty = mapY(astro.lum);
-      hctx.strokeStyle = '#e8b86d';
+      hctx.strokeStyle = '#cfe6ff';
       hctx.lineWidth = 1.4;
       hctx.beginPath();
       hctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
@@ -7956,17 +7977,18 @@
     };
 
     // Autonomous Space Documentary (Zen Autopilot Mode — 10-Chapter Cinematic Voyage across the Universe!)
+    // Narration voice: "cold sublime" — terse, declarative, indifferent. The universe does not console; it states.
     const ZEN_CHAPTERS = [
-      { id: 'sol', scale: -5.2, title: '태양 — 살아 숨 쉬는 모항성', text: '끓어오르는 대류 광구와 자기장 홍염, 태양풍이 46억 년째 태양계를 밝히고 있습니다.' },
-      { id: 'sol', planetIdx: 2, title: '지구 — 푸른 오아시스와 밤의 문명', text: '푸른 대기권 너머 어두운 밤면에서 인류의 도시 불빛과 극지방 오로라가 은은히 빛납니다.' },
-      { id: 'sol', planetIdx: 5, title: '토성 — 얼음 고리와 그림자의 예술', text: '카시니 간극으로 갈라진 장엄한 얼음 고리 위로 행성의 그림자가 드리워집니다.' },
-      { id: 'sirius', scale: -3.9, title: '시리우스 — 밤하늘의 청백색 등대', text: '지구에서 8.6광년, 태양보다 25배 밝은 주계열성과 백색왜성 시리우스 B가 쌍성 공전합니다.' },
-      { id: 'm42', scale: 1.35, title: '오리온 대성운 — 별들의 요람', text: '1,344광년 너머, 붉은 수소와 청록 산소 성운 구름 속에서 수천 개의 아기 별이 태어납니다.' },
-      { id: 'm1', scale: 0.9, title: '게 성운 펄서 — 초신성의 심장박동', text: '1054년 초신성 폭발이 남긴 중성자별이 초당 30회 회전하며 상대론적 등대 빔을 쏘아냅니다.' },
-      { id: 'sgr-a', scale: 2.35, title: '궁수자리 A* — 우리 은하의 심연', text: '26,670광년 중심부, 태양 430만 개 질량의 블랙홀이 시공간의 빛을 휘어 감습니다.' },
-      { id: 'm31', scale: 4.85, title: '안드로메다 은하 (M31) — 1조 개 별의 바다', text: '254만 광년 너머의 거대 나선은하. 지금도 초속 110km로 우리 은하를 향해 다가오고 있습니다.' },
-      { id: 'm87', scale: 5.0, title: 'M87* — 65억 태양질량의 우주 제왕', text: '처녀자리 은하단 중심에서 5,000광년 길이의 상대론적 플라즈마 제트가 우주로 뻗어 나갑니다.' },
-      { id: 'jades-z14', scale: 10.65, title: '관측 가능한 우주의 끝 — 930억 광년의 지평선', text: '수천억 개 은하가 거대한 코스믹 웹 필라멘트로 얽혀 138억 년 우주의 역사를 수놓습니다.' }
+      { id: 'sol', scale: -5.2, title: '태양 — 46억 년째 타고 있다', text: '초당 6억 톤의 수소를 태운다. 연료가 다하면 부풀고, 식고, 꺼진다. 예외는 없다.' },
+      { id: 'sol', planetIdx: 2, title: '지구 — 대기 한 겹', text: '수십 킬로미터 두께의 공기가 생명과 진공을 가른다. 그 너머는 영하 270도의 침묵이다.' },
+      { id: 'sol', planetIdx: 5, title: '토성 — 무너지는 고리', text: '고리는 영원하지 않다. 얼음은 지금도 행성으로 쏟아지고 있고, 수억 년 안에 사라진다.' },
+      { id: 'sirius', scale: -3.9, title: '시리우스 — 곁에 남은 잔해', text: '8.6광년. 가장 밝은 별 곁을 백색왜성이 돈다. 한때 더 무거웠던 별이 남긴 식어가는 핵이다.' },
+      { id: 'm42', scale: 1.35, title: '오리온 대성운 — 탄생의 대가', text: '1,344광년. 별은 여기서 태어난다. 가장 무거운 별은 수백만 년 만에 다 타고 폭발한다.' },
+      { id: 'm1', scale: 0.9, title: '게 성운 — 1054년의 폭발', text: '한 별이 죽었다. 남은 중성자별은 초당 30회 회전하며, 조금씩 느려지고, 식어간다.' },
+      { id: 'sgr-a', scale: 2.35, title: '궁수자리 A* — 되돌아갈 수 없는 경계', text: '태양 430만 개의 질량. 사건의 지평선을 넘은 빛은 다시 나오지 않는다. 협상은 없다.' },
+      { id: 'm31', scale: 4.85, title: '안드로메다 — 다가오는 은하', text: '254만 광년. 초속 110km로 다가오고 있다. 묻지도, 멈추지도 않는다.' },
+      { id: 'm87', scale: 5.0, title: 'M87* — 65억 태양질량', text: '빛을 삼키는 질량이 동시에 5,000광년 길이의 플라스마 제트를 쏘아낸다. 설명은 우리의 몫이다.' },
+      { id: 'jades-z14', scale: 10.65, title: '관측 가능한 우주의 끝', text: '930억 광년. 이 너머의 빛은 아직 도착하지 않았다. 일부는 영원히 도착하지 않는다.' }
     ];
 
     const ZenDocumentary = {
