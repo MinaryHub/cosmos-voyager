@@ -3810,6 +3810,184 @@
         }
       `;
 
+
+      // Ray-cast celestial body: a true lit 3D sphere (sampled with seamless 3D noise) — Earth-like worlds,
+      // banded gas giants, ice giants, cratered rock, Venus, Mars and stellar photospheres
+      const BODY_FS = PREC + NOISE + `
+        varying vec2 vUv;
+        uniform float uType; uniform vec3 uL; uniform float uSpin; uniform float uTilt; uniform float uSeed;
+        uniform float uTime; uniform float uMargin; uniform float uPx;
+        uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+        uniform float uAtmo; uniform vec3 uAtmoCol; uniform float uNight; uniform float uSpot; uniform float uCells;
+        vec3 rotY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }
+        vec3 rotZ(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
+        // 3D cellular (Worley) noise: returns (F1, F2)
+        vec2 worley(vec3 p) {
+          vec3 i = floor(p); vec3 f = fract(p);
+          float d1 = 8.0, d2 = 8.0;
+          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+            vec3 g = vec3(float(x), float(y), float(z));
+            vec3 o = vec3(hash13(i + g), hash13(i + g + 17.1), hash13(i + g + 41.7));
+            vec3 r = g + o - f;
+            float d = dot(r, r);
+            if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+          }
+          return vec2(sqrt(d1), sqrt(d2));
+        }
+        void main() {
+          vec2 q = (vUv * 2.0 - 1.0) / uMargin;
+          float rr = length(q);
+          float edge = 1.0 - smoothstep(1.0 - uPx, 1.0 + uPx, rr);
+          vec3 Ldir = normalize(uL);
+          vec3 halo = vec3(0.0);
+          if (uType < 5.5 && uAtmo > 0.0 && rr > 0.9) {
+            // Thin limb glow above the surface, strongest on the sunlit side, with a warm terminator fringe
+            float h = max(0.0, rr - 1.0);
+            vec2 dir = q / max(rr, 1e-4);
+            float facing = dot(vec3(dir, 0.0), Ldir);
+            float lit = smoothstep(-0.45, 0.55, facing + Ldir.z * 0.4);
+            float g = exp(-h * 26.0) * smoothstep(0.0, 0.02, h + 0.02);
+            halo = (uAtmoCol * lit + vec3(1.0, 0.42, 0.18) * exp(-pow(facing / 0.22, 2.0)) * 0.35 * smoothstep(-0.2, 0.3, Ldir.z + 0.3)) * g * uAtmo;
+          }
+          vec3 col = vec3(0.0);
+          if (rr < 1.0 + uPx) {
+            float r2 = min(dot(q, q), 1.0);
+            vec3 n = vec3(q, sqrt(1.0 - r2));
+            vec3 p = rotY(rotZ(n, uTilt), uSpin);
+            float ndl = dot(n, Ldir);
+            float diff = clamp(ndl, 0.0, 1.0);
+            float mu = n.z;
+            float alat = abs(p.y);
+            if (uType < 0.5) {
+              // ---- Earth-like world ----
+              vec3 sp = p + uSeed;
+              float h = fbm(sp * 2.1) + (fbm(sp * 5.3 + 3.0) - 0.5) * 0.28;
+              float land = smoothstep(0.505, 0.525, h);
+              vec3 ocean = mix(vec3(0.006, 0.030, 0.105), vec3(0.020, 0.135, 0.270), smoothstep(0.40, 0.505, h));
+              float dryN = fbm(sp * 3.7 + 11.0);
+              float desertBelt = 1.0 - smoothstep(0.10, 0.32, abs(alat - 0.40));
+              float dry = smoothstep(0.42, 0.66, dryN) * (0.35 + 0.65 * desertBelt);
+              vec3 green = mix(vec3(0.060, 0.150, 0.045), vec3(0.120, 0.200, 0.070), fbm(sp * 9.0));
+              vec3 desert = mix(vec3(0.520, 0.420, 0.260), vec3(0.640, 0.540, 0.360), fbm(sp * 11.0));
+              vec3 landCol = mix(green, desert, dry);
+              landCol = mix(landCol, vec3(0.30, 0.29, 0.25), smoothstep(0.62, 0.78, alat));
+              landCol *= 0.85 + 0.3 * fbm(sp * 24.0);
+              float ice = smoothstep(0.80, 0.86, alat + 0.06 * (fbm(sp * 6.0) - 0.5));
+              vec3 surf = mix(ocean, landCol, land);
+              surf = mix(surf, vec3(0.90, 0.94, 0.98), ice);
+              // Cloud deck drifts relative to the surface; domain-warped into weather systems
+              vec3 pc = rotY(p, uTime * 0.012) + uSeed * 1.3;
+              vec3 wv = vec3(fbm4(pc * 2.6), fbm4(pc * 2.6 + 7.0), fbm4(pc * 2.6 + 13.0)) - 0.5;
+              float cl = fbm(pc * 4.2 + wv * 2.2);
+              float clouds = smoothstep(0.50, 0.74, cl) * (0.75 + 0.25 * smoothstep(0.2, 0.8, alat)) * 0.95;
+              // Cloud shadows offset along the light
+              float clS = smoothstep(0.50, 0.74, fbm(rotY(p - Ldir * 0.012, uTime * 0.012) * 4.2 + uSeed * 1.3 + wv * 2.2));
+              float lightTerm = smoothstep(-0.10, 0.30, ndl);
+              vec3 day = surf * (0.02 + 1.25 * pow(diff, 0.85)) * (1.0 - clS * 0.35);
+              vec3 hv = normalize(Ldir + vec3(0.0, 0.0, 1.0));
+              float spec = pow(max(dot(n, hv), 0.0), 70.0) * (1.0 - land) * (1.0 - ice) * (1.0 - clouds);
+              day += vec3(1.0, 0.93, 0.80) * spec * 1.6 * lightTerm;
+              day = mix(day, vec3(0.97, 0.98, 1.0) * (0.015 + 1.15 * pow(diff, 0.8)), clouds);
+              // Night side: city lights clustered on coasts & lowlands, dimmed by cloud
+              float night = 1.0 - smoothstep(-0.20, 0.04, ndl);
+              float cityMask = land * (1.0 - ice) * (1.0 - dry * 0.75) * smoothstep(0.50, 0.75, fbm(sp * 8.0 + 21.0));
+              float coast = 1.0 - smoothstep(0.0, 0.05, h - 0.505);
+              float city = cityMask * (0.25 + 2.6 * pow(fbm4(sp * 38.0), 3.0)) * (0.6 + 0.8 * coast) * (1.0 - clouds * 0.75);
+              col = day + vec3(1.0, 0.70, 0.36) * city * night * uNight * 0.85;
+              // Aurora ovals on the night side
+              float lon = atan(p.z, p.x);
+              float aur = exp(-pow((alat - 0.86) / 0.025, 2.0)) * (0.55 + 0.45 * sin(lon * 11.0 + uTime * 0.9 + fbm4(p * 7.0) * 6.0));
+              col += vec3(0.20, 1.0, 0.55) * aur * night * 0.55 * uNight;
+            } else if (uType < 1.5) {
+              // ---- Banded gas giant (zonal jets, turbulence, storm) ----
+              vec3 pw = p + 0.05 * (vec3(fbm4(p * 5.0 + uSeed), fbm4(p * 5.0 + uSeed + 9.0), fbm4(p * 5.0 + uSeed + 4.0)) - 0.5);
+              float shear = fbm(vec3(pw.x * 2.2, pw.y * 26.0, pw.z * 2.2) + uSeed);
+              float bands = 0.5 + 0.5 * sin(pw.y * 21.0 + shear * 3.2 + sin(pw.y * 7.0) * 1.4);
+              vec3 c = mix(uC2, uC1, bands);
+              c = mix(c, uC3, smoothstep(0.55, 0.85, fbm(vec3(pw.x * 4.0, pw.y * 40.0, pw.z * 4.0) + 3.0)) * 0.55);
+              c *= 0.9 + 0.2 * fbm(vec3(pw.x * 12.0, pw.y * 60.0, pw.z * 12.0));
+              if (uSpot > 0.5) {
+                float lon = atan(p.z, p.x);
+                vec2 d = vec2((lon - 0.9) * 1.1, (p.y + 0.36) * 3.0);
+                float sd = dot(d, d);
+                float swirl = fbm4(vec3(d * 9.0 + vec2(sin(sd * 40.0), cos(sd * 40.0)) * 0.4, uSeed));
+                float spot = exp(-sd * 26.0);
+                c = mix(c, vec3(0.70, 0.32, 0.20) * (0.8 + 0.4 * swirl), spot * 0.85);
+              }
+              col = c * (0.015 + 1.12 * pow(diff, 0.9)) * (0.62 + 0.38 * pow(mu, 0.5));
+            } else if (uType < 2.5) {
+              // ---- Ice giant (methane haze, faint bands, optional dark spot) ----
+              float b = fbm(vec3(p.x * 2.0, p.y * 14.0, p.z * 2.0) + uSeed);
+              vec3 c = mix(uC1, uC2, smoothstep(0.35, 0.75, b) * 0.45);
+              c = mix(c, uC3, smoothstep(0.70, 0.86, fbm(vec3(p.x * 6.0, p.y * 30.0, p.z * 6.0) + 7.0)) * 0.5);
+              if (uSpot > 0.5) {
+                float lon = atan(p.z, p.x);
+                vec2 d = vec2((lon + 0.6) * 1.2, (p.y + 0.30) * 3.4);
+                c *= 1.0 - 0.55 * exp(-dot(d, d) * 30.0);
+              }
+              col = c * (0.012 + 1.1 * pow(diff, 0.9)) * (0.70 + 0.30 * mu);
+            } else if (uType < 3.5) {
+              // ---- Cratered rocky body (Mercury, Moon, Pluto, barren exoplanets) ----
+              vec3 sp = p * uCells + uSeed;
+              vec2 w1 = worley(sp);
+              vec2 w2 = worley(sp * 2.7 + 5.0);
+              float crater = smoothstep(0.0, 0.45, w1.x) * 0.6 + 0.4;
+              float rim = smoothstep(0.35, 0.45, w1.x) * (1.0 - smoothstep(0.45, 0.58, w1.x));
+              float small = 0.85 + 0.15 * smoothstep(0.0, 0.4, w2.x);
+              float mare = smoothstep(0.45, 0.65, fbm(p * 2.2 + uSeed));
+              vec3 c = mix(uC1, uC2, mare) * crater * small + uC3 * rim * 0.35;
+              c *= 0.85 + 0.3 * fbm(p * 18.0 + uSeed);
+              col = c * (0.006 + 1.2 * pow(diff, 0.75));
+            } else if (uType < 4.5) {
+              // ---- Venus: unbroken sulfuric-acid cloud deck with sheared V-shaped streaks ----
+              vec3 pw = rotY(p, uTime * 0.02);
+              float v = fbm(vec3(pw.x * 3.0 + abs(pw.y) * 5.0, pw.y * 9.0, pw.z * 3.0) + uSeed);
+              vec3 c = mix(uC2, uC1, smoothstep(0.30, 0.75, v));
+              col = c * (0.02 + 1.05 * pow(diff, 0.7)) * (0.72 + 0.28 * mu);
+            } else if (uType < 5.5) {
+              // ---- Mars: iron-oxide plains, dark albedo features, polar caps ----
+              vec3 sp = p + uSeed;
+              float dark = smoothstep(0.48, 0.68, fbm(sp * 2.6));
+              vec3 c = mix(uC1, uC2, dark);
+              c *= 0.85 + 0.3 * fbm(sp * 14.0);
+              vec2 w = worley(sp * 7.0);
+              c *= 0.88 + 0.12 * smoothstep(0.0, 0.4, w.x);
+              float cap = smoothstep(0.88, 0.93, alat + 0.03 * (fbm(sp * 8.0) - 0.5));
+              c = mix(c, vec3(0.93, 0.92, 0.90), cap);
+              col = c * (0.008 + 1.18 * pow(diff, 0.8));
+            } else {
+              // ---- Stellar photosphere: granulation, supergranulation, sunspots, limb darkening ----
+              vec3 sp = p * uCells + uSeed;
+              vec2 g1 = worley(sp + vec3(0.0, uTime * 0.05, 0.0));
+              float gran = smoothstep(0.0, 0.55, g1.y - g1.x);
+              float superG = fbm(p * uCells * 0.18 + uSeed + uTime * 0.01);
+              float spotN = fbm(p * 3.2 + uSeed * 2.0);
+              float belt = 1.0 - smoothstep(0.12, 0.38, abs(alat - 0.30));
+              float umbra = smoothstep(0.70, 0.76, spotN) * belt;
+              float penumbra = smoothstep(0.64, 0.70, spotN) * belt;
+              float limb = 1.0 - 0.62 * (1.0 - mu) - 0.18 * (1.0 - mu * mu);
+              float I = (0.90 + 0.09 * gran + 0.08 * (superG - 0.5)) * limb;
+              I *= 1.0 - 0.45 * penumbra - 0.45 * umbra;
+              float fac = smoothstep(0.62, 0.80, fbm(p * 9.0 + uSeed)) * (1.0 - mu) * 0.4;
+              vec3 hot = mix(uC1, vec3(1.0), 0.30);
+              vec3 cool = uC1 * vec3(1.0, 0.62, 0.38);
+              col = mix(cool, hot, smoothstep(0.25, 0.95, I)) * (I * 1.45 + fac);
+            }
+            if (uType < 5.5) {
+              // Atmospheric scattering on the disk: sunlit limb haze + warm terminator fringe
+              float rimF = pow(1.0 - mu, 2.6);
+              col += uAtmoCol * rimF * smoothstep(-0.25, 0.55, ndl) * uAtmo * 1.15;
+              col += vec3(1.0, 0.45, 0.20) * rimF * exp(-pow(ndl / 0.14, 2.0)) * uAtmo * 0.5;
+            }
+          }
+          vec3 outC = mix(halo, col, edge);
+          outC = 1.0 - exp(-outC * 1.35);
+          outC = pow(max(outC, 0.0), vec3(1.0 / 1.2));
+          float a = uType > 5.5 ? edge : max(edge, clamp(max(halo.r, max(halo.g, halo.b)) * 1.6, 0.0, 1.0));
+          gl_FragColor = vec4(outC * (uType > 5.5 ? edge : 1.0), a);
+        }
+      `;
+
       // ---------------------------------------------------------------------
       // GL plumbing
       // ---------------------------------------------------------------------
@@ -3854,6 +4032,7 @@
       const progBH = makeProgram(QUAD_VS, BH_FS, ['aPos']);
       const progGalTex = makeProgram(QUAD_VS, GALTEX_FS, ['aPos']);
       const progNebTex = makeProgram(QUAD_VS, NEBTEX_FS, ['aPos']);
+      const progBody = makeProgram(QUAD_VS, BODY_FS, ['aPos']);
       if (!progBake || !progSky || !progStar || !progGal) return api;
 
       const quadBuf = gl.createBuffer();
@@ -4205,6 +4384,67 @@
         gl.uniform1f(progBH.u('uStarAmt'), sky.starAmt);
         drawQuad();
         return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+      };
+
+      // Render a lit sphere into the GL canvas; returns the sub-rectangle to composite (half = sprite half-size in CSS px)
+      api.renderBody = function (o, half) {
+        if (!progBody || !sky.basis) return null;
+        const maxRes = SOFTWARE_GL ? 256 : (api.quality >= 2 ? (LOW_END ? 512 : 768) : 384);
+        const S = Math.max(32, Math.min(maxRes, Math.round(half * 2 * sky.px), glCanvas.width, glCanvas.height));
+        const margin = o.margin || 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, Math.min(S + 6, glCanvas.width), Math.min(S + 6, glCanvas.height));
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.viewport(0, 0, S, S);
+        gl.disable(gl.BLEND);
+        gl.useProgram(progBody.p);
+        const u = (n) => progBody.u(n);
+        gl.uniform1f(u('uType'), o.type);
+        gl.uniform3fv(u('uL'), o.light);
+        gl.uniform1f(u('uSpin'), o.spin || 0);
+        gl.uniform1f(u('uTilt'), o.tilt || 0);
+        gl.uniform1f(u('uSeed'), o.seed || 0);
+        gl.uniform1f(u('uTime'), sky.time);
+        gl.uniform1f(u('uMargin'), margin);
+        gl.uniform1f(u('uPx'), 2.2 / (S * margin));
+        gl.uniform3fv(u('uC1'), o.c1 || [0.8, 0.8, 0.8]);
+        gl.uniform3fv(u('uC2'), o.c2 || [0.5, 0.5, 0.5]);
+        gl.uniform3fv(u('uC3'), o.c3 || [1, 1, 1]);
+        gl.uniform1f(u('uAtmo'), o.atmo || 0);
+        gl.uniform3fv(u('uAtmoCol'), o.atmoCol || [0.4, 0.7, 1.0]);
+        gl.uniform1f(u('uNight'), o.night || 0);
+        gl.uniform1f(u('uSpot'), o.spot || 0);
+        gl.uniform1f(u('uCells'), o.cells || 6);
+        drawQuad();
+        return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+      };
+
+      // Cached variant: planets & stars turn slowly, so shading refreshes every 2nd frame (4th on low-end devices)
+      // while the sprite position still follows the camera every frame
+      const BODY_CACHE = new Map();
+      api.renderBodyCached = function (key, o, half) {
+        const interval = LOW_END ? 4 : 2;
+        const want = Math.round(half * 2 * sky.px);
+        let c = BODY_CACHE.get(key);
+        const stale = !c || frameNo - c.frame >= interval || Math.abs(c.want - want) > want * 0.06;
+        if (stale) {
+          const img = api.renderBody(o, half);
+          if (!img) return null;
+          if (!c) { c = { canvas: document.createElement('canvas') }; BODY_CACHE.set(key, c); }
+          if (c.canvas.width !== img.sw || c.canvas.height !== img.sh) { c.canvas.width = img.sw; c.canvas.height = img.sh; }
+          const cx2 = c.canvas.getContext('2d');
+          cx2.clearRect(0, 0, img.sw, img.sh);
+          cx2.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, 0, 0, img.sw, img.sh);
+          c.frame = frameNo;
+          c.want = want;
+          if (BODY_CACHE.size > 24) {
+            for (const [k, v] of BODY_CACHE) if (frameNo - v.frame > 600) BODY_CACHE.delete(k);
+          }
+        }
+        return { canvas: c.canvas, sx: 0, sy: 0, sw: c.canvas.width, sh: c.canvas.height };
       };
 
       // Lazily-generated procedural textures, copied into persistent 2D canvases
@@ -6184,45 +6424,57 @@
       ctx.restore();
 
       // 5) Dual-Layer Counter-Drifting Boiling 3D Photosphere Clipped inside Star Sphere!
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.clip();
+      // GPU: ray-cast photosphere with animated granulation, supergranulation, sunspots & physical limb darkening
+      let photoDone = false;
+      if (CosmicGL.ok && state.gpuFx && r >= 10) {
+        const cells = isSupergiant ? 3.2 : isHypergiant ? 14 : 42;
+        const img = CosmicGL.renderBodyCached('star:' + star.id, { type: 6, light: [0, 0, 1], spin: t * 0.02, seed: (hashString(star.id) % 97) * 0.31, c1: [cr / 255, cg / 255, cb / 255], cells, margin: 1 }, r);
+        if (img) {
+          ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, -r, -r, r * 2, r * 2);
+          photoDone = true;
+        }
+      }
+      if (!photoDone) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.clip();
 
-      const spinShift = ((t * 0.028) % 1) * (r * 4);
-      ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
-      ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
+        const spinShift = ((t * 0.028) % 1) * (r * 4);
+        ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
+        ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
 
-      // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.42;
-      const counterShift = (((-t * 0.019) % 1) + 1) % 1 * (r * 4);
-      const yWave = Math.sin(t * 0.35) * r * 0.06;
-      ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
-      ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
-      ctx.restore();
+        // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.42;
+        const counterShift = (((-t * 0.019) % 1) + 1) % 1 * (r * 4);
+        const yWave = Math.sin(t * 0.35) * r * 0.06;
+        ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
+        ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
+        ctx.restore();
 
-      // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich thermal limb)
-      const limbR = Math.round(cr * 0.36);
-      const limbG = Math.round(cg * 0.16);
-      const limbB = Math.round(cb * 0.08);
-      const limb = ctx.createRadialGradient(-r * 0.14, -r * 0.14, r * 0.05, 0, 0, r);
-      limb.addColorStop(0, 'rgba(255, 255, 252, 0.50)');
-      limb.addColorStop(0.32, 'rgba(255, 252, 240, 0.16)');
-      limb.addColorStop(0.64, 'rgba(255, 240, 210, 0.00)');
-      limb.addColorStop(0.86, `rgba(${limbR}, ${limbG}, ${limbB}, 0.34)`);
-      limb.addColorStop(1, `rgba(${Math.round(limbR * 0.55)}, ${Math.round(limbG * 0.4)}, ${Math.round(limbB * 0.4)}, 0.70)`);
-      ctx.fillStyle = limb;
-      ctx.fillRect(-r, -r, r * 2, r * 2);
+        // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich thermal limb)
+        const limbR = Math.round(cr * 0.36);
+        const limbG = Math.round(cg * 0.16);
+        const limbB = Math.round(cb * 0.08);
+        const limb = ctx.createRadialGradient(-r * 0.14, -r * 0.14, r * 0.05, 0, 0, r);
+        limb.addColorStop(0, 'rgba(255, 255, 252, 0.50)');
+        limb.addColorStop(0.32, 'rgba(255, 252, 240, 0.16)');
+        limb.addColorStop(0.64, 'rgba(255, 240, 210, 0.00)');
+        limb.addColorStop(0.86, `rgba(${limbR}, ${limbG}, ${limbB}, 0.34)`);
+        limb.addColorStop(1, `rgba(${Math.round(limbR * 0.55)}, ${Math.round(limbG * 0.4)}, ${Math.round(limbB * 0.4)}, 0.70)`);
+        ctx.fillStyle = limb;
+        ctx.fillRect(-r, -r, r * 2, r * 2);
 
-      // Hot inner chromosphere edge rim glow
-      ctx.strokeStyle = `rgba(${Math.min(255, cr + 75)}, ${Math.min(255, cg + 70)}, ${Math.min(255, cb + 60)}, 0.70)`;
-      ctx.lineWidth = Math.max(1.2, r * 0.05);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.985, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+        // Hot inner chromosphere edge rim glow
+        ctx.strokeStyle = `rgba(${Math.min(255, cr + 75)}, ${Math.min(255, cg + 70)}, ${Math.min(255, cb + 60)}, 0.70)`;
+        ctx.lineWidth = Math.max(1.2, r * 0.05);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.985, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // 6) Foreground Optical Sensor Overlays: Sleek 6-Point Chromatic Spikes + Subtle Anamorphic Glint
       ctx.save();
@@ -6702,6 +6954,71 @@
       ctx.restore();
     }
 
+    // GPU sphere look for each planet: real solar-system bodies get bespoke surfaces; exoplanets derive theirs from
+    // catalogue colour & size. Habitable exoplanets get oceans, cloud and air — but no city lights: we know of none.
+    const BODY_STYLE_CACHE = new Map();
+    function getBodyStyle(star, pl, idx) {
+      const key = star.id + ':' + idx;
+      if (BODY_STYLE_CACHE.has(key)) return BODY_STYLE_CACHE.get(key);
+      const seed = (hashString('body-' + key) % 997) * 0.137;
+      const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      const c = hexToRgb(pl.color || '#a0a0a0').map(v => v / 255);
+      let st;
+      switch (pl.name) {
+        case '수성': st = { type: 3, c1: [0.56, 0.53, 0.49], c2: [0.40, 0.38, 0.35], c3: [0.85, 0.82, 0.78], cells: 5, tilt: 0.0, spinRate: 0.05 }; break;
+        case '금성': st = { type: 4, c1: [0.96, 0.89, 0.70], c2: [0.80, 0.66, 0.42], atmo: 0.9, atmoCol: [1.0, 0.86, 0.58], tilt: 0.05, spinRate: 0.03 }; break;
+        case '지구': st = { type: 0, night: 1, atmo: 1.0, atmoCol: [0.34, 0.62, 1.0], tilt: 0.41, seed: 1.7, spinRate: 0.10 }; break;
+        case '화성': st = { type: 5, c1: [0.74, 0.37, 0.20], c2: [0.42, 0.22, 0.14], atmo: 0.35, atmoCol: [0.95, 0.62, 0.45], tilt: 0.44, spinRate: 0.10 }; break;
+        case '목성': st = { type: 1, c1: [0.94, 0.87, 0.75], c2: [0.66, 0.48, 0.34], c3: [0.99, 0.96, 0.90], spot: 1, atmo: 0.25, atmoCol: [0.92, 0.82, 0.66], tilt: 0.05, spinRate: 0.24 }; break;
+        case '토성': st = { type: 1, c1: [0.95, 0.87, 0.65], c2: [0.80, 0.68, 0.46], c3: [0.99, 0.95, 0.82], atmo: 0.2, atmoCol: [0.95, 0.88, 0.70], tilt: 0.47, spinRate: 0.22 }; break;
+        case '천왕성': st = { type: 2, c1: [0.63, 0.86, 0.90], c2: [0.55, 0.78, 0.84], c3: [0.86, 0.96, 0.98], atmo: 0.5, atmoCol: [0.60, 0.90, 1.0], tilt: 1.71, spinRate: 0.14 }; break;
+        case '해왕성': st = { type: 2, c1: [0.24, 0.42, 0.86], c2: [0.18, 0.30, 0.70], c3: [0.86, 0.92, 1.0], spot: 1, atmo: 0.55, atmoCol: [0.35, 0.55, 1.0], tilt: 0.49, spinRate: 0.15 }; break;
+        case '명왕성': st = { type: 3, c1: [0.80, 0.72, 0.62], c2: [0.56, 0.46, 0.38], c3: [0.96, 0.93, 0.89], cells: 4, tilt: 2.1, spinRate: 0.04 }; break;
+        default:
+          if (pl.hab) st = { type: 0, night: 0, atmo: 0.9, atmoCol: [0.40, 0.66, 1.0], tilt: 0.3, spinRate: 0.08 };
+          else if ((pl.size || 3) >= 4.6) st = { type: 1, c1: mix3(c, [1, 1, 1], 0.25), c2: c.map(v => v * 0.68), c3: mix3(c, [1, 1, 1], 0.55), spot: seed % 1 > 0.5 ? 1 : 0, atmo: 0.25, atmoCol: c, tilt: (seed % 0.6) - 0.3, spinRate: 0.2 };
+          else st = { type: c[0] > c[2] * 1.3 ? 5 : 3, c1: c, c2: c.map(v => v * 0.58), c3: mix3(c, [1, 1, 1], 0.45), cells: 5, atmo: c[0] > c[2] * 1.3 ? 0.3 : 0, atmoCol: c, tilt: 0.2, spinRate: 0.07 };
+      }
+      if (st.seed === undefined) st.seed = seed;
+      BODY_STYLE_CACHE.set(key, st);
+      return st;
+    }
+    // Saturn-style ring system as ~48 ringlets following the real radial structure (in planet radii, scaled to the
+    // existing footprint): faint C ring, dense B ring, the dark Cassini Division, A ring with the Encke Gap.
+    const RING_PROFILE = (() => {
+      const N = 48, out = [];
+      const rng = mulberry32(6061);
+      for (let k = 0; k < N; k++) {
+        const r = 1.24 + (2.27 - 1.24) * (k + 0.5) / N;
+        let d, tint;
+        if (r < 1.53) { d = 0.16 + 0.10 * (r - 1.24) / 0.29; tint = [0.72, 0.68, 0.62]; }
+        else if (r < 1.95) { d = 0.78 + 0.22 * Math.sin((r - 1.53) * 9.0) * 0.5; tint = [0.95, 0.89, 0.76]; }
+        else if (r < 2.03) { d = 0.04; tint = [0.5, 0.5, 0.5]; }
+        else { d = 0.58 - 0.12 * (r - 2.03) / 0.24; tint = [0.88, 0.84, 0.74]; if (Math.abs(r - 2.21) < 0.012) d = 0.06; }
+        d *= 0.86 + 0.28 * rng();
+        out.push({ r: r * 1.08, d, tint });
+      }
+      return out;
+    })();
+    function drawRingletHalf(pr, back) {
+      const ratio = 0.3185;
+      const lw = Math.max(0.6, ((2.27 - 1.24) / RING_PROFILE.length) * 1.08 * pr * 1.25);
+      ctx.lineWidth = lw;
+      for (let k = 0; k < RING_PROFILE.length; k++) {
+        const rg = RING_PROFILE[k];
+        const a = rg.d * (back ? 0.62 : 0.88);
+        if (a < 0.02) continue;
+        const t = rg.tint;
+        ctx.strokeStyle = `rgba(${Math.round(t[0] * 255)}, ${Math.round(t[1] * 255)}, ${Math.round(t[2] * 255)}, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        if (back) ctx.ellipse(0, 0, pr * rg.r, pr * rg.r * ratio, 0, Math.PI, Math.PI * 2);
+        else ctx.ellipse(0, 0, pr * rg.r, pr * rg.r * ratio, 0, 0.02, Math.PI - 0.02);
+        ctx.stroke();
+      }
+    }
+
+    const MOON_STYLE = { type: 3, c1: [0.64, 0.64, 0.66], c2: [0.36, 0.36, 0.38], c3: [0.92, 0.92, 0.94], cells: 4.5, seed: 3.3, tilt: 0.1 };
+
     function drawStarSystem(star, lookX, lookY, lookZ, basis, camDist, focal, cx, cy, viewRadius) {
       const unitLy = 1.6e-5;
       const dynStar = getDynamicPos(star, state.simYears);
@@ -6854,6 +7171,9 @@
           ctx.save();
           ctx.translate(pp.x, pp.y);
           ctx.rotate(-0.28);
+          if (pr >= 9) {
+            drawRingletHalf(pr, true);
+          } else {
           // Outer A-Ring back
           ctx.strokeStyle = 'rgba(225, 206, 158, 0.44)';
           ctx.lineWidth = Math.max(1.4, pr * 0.22);
@@ -6872,9 +7192,16 @@
           ctx.beginPath();
           ctx.ellipse(0, 0, pr * 1.54, pr * 0.49, 0, Math.PI, Math.PI * 2);
           ctx.stroke();
+          }
 
           // True Planet-Cast Shadow Wedge falling across the rear rings opposite the Sun!
           const shadowAng = Math.atan2(-ly, -lx) + 0.28;
+          ctx.save();
+          // Confine the planet's shadow to the ring material itself (never onto empty sky)
+          ctx.beginPath();
+          ctx.ellipse(0, 0, pr * 2.64, pr * 0.85, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, pr * 1.42, pr * 0.45, 0, 0, Math.PI * 2);
+          ctx.clip('evenodd');
           ctx.fillStyle = 'rgba(2, 4, 10, 0.86)';
           ctx.beginPath();
           ctx.moveTo(0, 0);
@@ -6882,118 +7209,156 @@
           ctx.closePath();
           ctx.fill();
           ctx.restore();
-        }
-
-        // Atmospheric Rayleigh Fresnel Rim Glow for Earth, Habitable Exoplanets, Venus & Gas Giants
-        if (pl.hab || pr >= 3.8 || pl.name === '금성' || pl.name === '화성') {
-          const atmoCol = pl.hab ? 'rgba(98, 202, 255, 0.56)'
-            : pl.name === '금성' ? 'rgba(248, 206, 130, 0.42)'
-            : pl.name === '화성' ? 'rgba(235, 135, 95, 0.32)'
-            : pl.color + '38';
-          const atmoR = pr * (isFocusedPlanet ? 1.24 : 1.58);
-          const atmo = ctx.createRadialGradient(pp.x, pp.y, pr * 0.84, pp.x, pp.y, atmoR);
-          atmo.addColorStop(0, atmoCol);
-          atmo.addColorStop(0.55, atmoCol.replace(/[\d.]+\)$/, '0.14)'));
-          atmo.addColorStop(1, 'rgba(0,0,0,0)');
-          ctx.fillStyle = atmo;
-          ctx.beginPath();
-          ctx.arc(pp.x, pp.y, atmoR, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // 3D Rotating Procedurally-Textured Planet Sphere + Starlight Terminator + Earth Night City Lights!
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pp.x, pp.y, pr, 0, Math.PI * 2);
-        ctx.clip();
-
-        const spinRate = pl.name === '목성' || pl.name === '토성' ? 0.085 : 0.032;
-        const spinPx = (((state.time * spinRate + i * 0.23) % 1) * (pr * 4));
-        if (pr >= 3.2) {
-          const pTex = getPlanetTexture(star.id, pl);
-          ctx.drawImage(pTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
-          ctx.drawImage(pTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
-        } else {
-          ctx.fillStyle = pl.color;
-          ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
-        }
-
-        // Specular sunlight ocean glint on Earth / habitable water worlds
-        if (pl.hab && pr >= 4.2) {
-          const specG = ctx.createRadialGradient(pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, 0, pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, pr * 0.58);
-          specG.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
-          specG.addColorStop(1, 'rgba(255, 255, 255, 0)');
-          ctx.fillStyle = specG;
-          ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
-        }
-
-        // Realistic 3D Day/Night Terminator Shadow oriented directly opposite to host star!
-        const term = ctx.createRadialGradient(
-          pp.x + lx * pr * 0.60, pp.y + ly * pr * 0.60, pr * 0.16,
-          pp.x + lx * pr * 0.12, pp.y + ly * pr * 0.12, pr * 1.18
-        );
-        term.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-        term.addColorStop(0.52, 'rgba(0, 0, 0, 0.0)');
-        term.addColorStop(0.78, 'rgba(3, 6, 14, 0.78)');
-        term.addColorStop(1, 'rgba(2, 4, 10, 0.96)');
-        ctx.fillStyle = term;
-        ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
-
-        // ISS-Style Glowing Golden Metropolitan City Lights masked strictly onto Earth's dark nightside!
-        if (pl.name === '지구' && pr >= 6.0) {
-          const nightTex = getEarthNightTexture(star.id, pl);
-          const nightAng = Math.atan2(-ly, -lx);
-          ctx.save();
-          // Clip strictly to the dark night hemisphere opposite the Sun
-          ctx.beginPath();
-          ctx.arc(pp.x, pp.y, pr, nightAng - Math.PI * 0.48, nightAng + Math.PI * 0.48);
-          ctx.closePath();
-          ctx.clip();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = isFocusedPlanet ? 0.92 : 0.72;
-          ctx.drawImage(nightTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
-          ctx.drawImage(nightTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
           ctx.restore();
         }
 
-        // Polar Aurora Borealis & Australis Ribbons on Close-Up Earth!
-        if (pl.name === '지구' && pr >= 22) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const aurPulse = 0.55 + 0.45 * Math.sin(state.time * 2.1);
-          [-0.78, 0.78].forEach((latY, idx) => {
-            const ay = pp.y + pr * latY;
-            const aw = pr * 0.44;
-            const ag = ctx.createLinearGradient(pp.x - aw, ay, pp.x + aw, ay);
-            ag.addColorStop(0, 'rgba(65, 235, 175, 0)');
-            ag.addColorStop(0.35, `rgba(72, 240, 178, ${(0.34 * aurPulse).toFixed(3)})`);
-            ag.addColorStop(0.65, `rgba(92, 210, 255, ${(0.28 * aurPulse).toFixed(3)})`);
-            ag.addColorStop(1, 'rgba(65, 235, 175, 0)');
-            ctx.strokeStyle = ag;
-            ctx.lineWidth = Math.max(1.8, pr * 0.055);
+        // True 3D light vector (planet → star) in camera space: x right, y up, z toward the viewer
+        const tsx = -px0, tsy = -py, tsz = -pz;
+        let bLx = tsx * basis.rx + tsy * basis.ry + tsz * basis.rz;
+        let bLy = tsx * basis.ux + tsy * basis.uy + tsz * basis.uz;
+        let bLz = -(tsx * basis.fx + tsy * basis.fy + tsz * basis.fz);
+        const bLl = Math.hypot(bLx, bLy, bLz) || 1;
+        const bodyLight = [bLx / bLl, bLy / bLl, bLz / bLl];
+        if (isFocusedPlanet) {
+          // Close-up framing: never leave the world fully in shadow. Earth keeps a night half for its city lights;
+          // giants & barren worlds are shown at least gibbous so their bands and surfaces read.
+          const minZ = pl.name === '지구' || pl.hab ? 0.12 : 0.40;
+          if (bodyLight[2] < minZ) {
+            const k = Math.sqrt(Math.max(0, 1 - minZ * minZ)) / (Math.hypot(bodyLight[0], bodyLight[1]) || 1);
+            bodyLight[0] *= k; bodyLight[1] *= k; bodyLight[2] = minZ;
+          }
+        }
+
+        // GPU ray-cast sphere (real terminator, oceans, clouds, bands, atmosphere) once the planet is big enough to show it
+        let bodyDrawn = false;
+        if (CosmicGL.ok && state.gpuFx && pr >= 9) {
+          const bs = getBodyStyle(star, pl, i);
+          const margin = 0.86;
+          const half = pr / margin;
+          const img = CosmicGL.renderBodyCached('pl:' + star.id + ':' + i, Object.assign({}, bs, { light: bodyLight, spin: state.time * (bs.spinRate || 0.08) + i * 1.3, margin }), half);
+          if (img) {
+            ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, pp.x - half, pp.y - half, half * 2, half * 2);
+            bodyDrawn = true;
+          }
+        }
+        if (!bodyDrawn) {
+          // Atmospheric Rayleigh Fresnel Rim Glow for Earth, Habitable Exoplanets, Venus & Gas Giants
+          if (pl.hab || pr >= 3.8 || pl.name === '금성' || pl.name === '화성') {
+            const atmoCol = pl.hab ? 'rgba(98, 202, 255, 0.56)'
+              : pl.name === '금성' ? 'rgba(248, 206, 130, 0.42)'
+              : pl.name === '화성' ? 'rgba(235, 135, 95, 0.32)'
+              : pl.color + '38';
+            const atmoR = pr * (isFocusedPlanet ? 1.24 : 1.58);
+            const atmo = ctx.createRadialGradient(pp.x, pp.y, pr * 0.84, pp.x, pp.y, atmoR);
+            atmo.addColorStop(0, atmoCol);
+            atmo.addColorStop(0.55, atmoCol.replace(/[\d.]+\)$/, '0.14)'));
+            atmo.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = atmo;
             ctx.beginPath();
-            ctx.ellipse(pp.x, ay, aw, pr * 0.11, Math.sin(state.time * 0.5 + idx) * 0.08, 0, Math.PI * 2);
-            ctx.stroke();
-          });
-          ctx.restore();
-        }
-        ctx.restore();
+            ctx.arc(pp.x, pp.y, atmoR, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
-        // Crisp sunlit Rayleigh blue crescent rim on habitable worlds
-        if (pl.hab && pr >= 4.0) {
-          const sunAng = Math.atan2(ly, lx);
+          // 3D Rotating Procedurally-Textured Planet Sphere + Starlight Terminator + Earth Night City Lights!
           ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = 'rgba(130, 215, 255, 0.72)';
-          ctx.lineWidth = Math.max(1.1, pr * 0.032);
           ctx.beginPath();
-          ctx.arc(pp.x, pp.y, pr, sunAng - 1.2, sunAng + 1.2);
-          ctx.stroke();
+          ctx.arc(pp.x, pp.y, pr, 0, Math.PI * 2);
+          ctx.clip();
+
+          const spinRate = pl.name === '목성' || pl.name === '토성' ? 0.085 : 0.032;
+          const spinPx = (((state.time * spinRate + i * 0.23) % 1) * (pr * 4));
+          if (pr >= 3.2) {
+            const pTex = getPlanetTexture(star.id, pl);
+            ctx.drawImage(pTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
+            ctx.drawImage(pTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
+          } else {
+            ctx.fillStyle = pl.color;
+            ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
+          }
+
+          // Specular sunlight ocean glint on Earth / habitable water worlds
+          if (pl.hab && pr >= 4.2) {
+            const specG = ctx.createRadialGradient(pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, 0, pp.x + lx * pr * 0.38, pp.y + ly * pr * 0.38, pr * 0.58);
+            specG.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+            specG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = specG;
+            ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
+          }
+
+          // Realistic 3D Day/Night Terminator Shadow oriented directly opposite to host star!
+          const term = ctx.createRadialGradient(
+            pp.x + lx * pr * 0.60, pp.y + ly * pr * 0.60, pr * 0.16,
+            pp.x + lx * pr * 0.12, pp.y + ly * pr * 0.12, pr * 1.18
+          );
+          term.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+          term.addColorStop(0.52, 'rgba(0, 0, 0, 0.0)');
+          term.addColorStop(0.78, 'rgba(3, 6, 14, 0.78)');
+          term.addColorStop(1, 'rgba(2, 4, 10, 0.96)');
+          ctx.fillStyle = term;
+          ctx.fillRect(pp.x - pr, pp.y - pr, pr * 2, pr * 2);
+
+          // ISS-Style Glowing Golden Metropolitan City Lights masked strictly onto Earth's dark nightside!
+          if (pl.name === '지구' && pr >= 6.0) {
+            const nightTex = getEarthNightTexture(star.id, pl);
+            const nightAng = Math.atan2(-ly, -lx);
+            ctx.save();
+            // Clip strictly to the dark night hemisphere opposite the Sun
+            ctx.beginPath();
+            ctx.arc(pp.x, pp.y, pr, nightAng - Math.PI * 0.48, nightAng + Math.PI * 0.48);
+            ctx.closePath();
+            ctx.clip();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = isFocusedPlanet ? 0.92 : 0.72;
+            ctx.drawImage(nightTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
+            ctx.drawImage(nightTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
+            ctx.restore();
+          }
+
+          // Polar Aurora Borealis & Australis Ribbons on Close-Up Earth!
+          if (pl.name === '지구' && pr >= 22) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const aurPulse = 0.55 + 0.45 * Math.sin(state.time * 2.1);
+            [-0.78, 0.78].forEach((latY, idx) => {
+              const ay = pp.y + pr * latY;
+              const aw = pr * 0.44;
+              const ag = ctx.createLinearGradient(pp.x - aw, ay, pp.x + aw, ay);
+              ag.addColorStop(0, 'rgba(65, 235, 175, 0)');
+              ag.addColorStop(0.35, `rgba(72, 240, 178, ${(0.34 * aurPulse).toFixed(3)})`);
+              ag.addColorStop(0.65, `rgba(92, 210, 255, ${(0.28 * aurPulse).toFixed(3)})`);
+              ag.addColorStop(1, 'rgba(65, 235, 175, 0)');
+              ctx.strokeStyle = ag;
+              ctx.lineWidth = Math.max(1.8, pr * 0.055);
+              ctx.beginPath();
+              ctx.ellipse(pp.x, ay, aw, pr * 0.11, Math.sin(state.time * 0.5 + idx) * 0.08, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+            ctx.restore();
+          }
           ctx.restore();
+
+          // Crisp sunlit Rayleigh blue crescent rim on habitable worlds
+          if (pl.hab && pr >= 4.0) {
+            const sunAng = Math.atan2(ly, lx);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = 'rgba(130, 215, 255, 0.72)';
+            ctx.lineWidth = Math.max(1.1, pr * 0.032);
+            ctx.beginPath();
+            ctx.arc(pp.x, pp.y, pr, sunAng - 1.2, sunAng + 1.2);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
         // Front half of multi-zone planetary rings (A-Ring + Cassini Division + B-Ring + C-Ring!)
-        if (pl.ring) {
+        if (pl.ring && pr >= 9) {
+          ctx.save();
+          ctx.translate(pp.x, pp.y);
+          ctx.rotate(-0.28);
+          drawRingletHalf(pr, false);
+          ctx.restore();
+        } else if (pl.ring) {
           ctx.save();
           // Outer A-Ring
           ctx.strokeStyle = 'rgba(225, 206, 158, 0.62)';
@@ -7036,7 +7401,16 @@
             const mp = projectRel(rx + px0 + Math.cos(mAng) * mR, ry + py + Math.sin(mAng) * mR * 0.09, rz + pz + Math.sin(mAng) * mR, basis, camDist, focal, cx, cy);
             if (mp) { mx = mp.x; my = mp.y; }
           }
-          if (mx !== undefined) {
+          let moonDrawn = false;
+          if (mx !== undefined && mr >= 8 && CosmicGL.ok && state.gpuFx) {
+            const mHalf = mr / 0.9;
+            const mImg = CosmicGL.renderBodyCached('moon:' + star.id + ':' + i, Object.assign({}, MOON_STYLE, { light: bodyLight, spin: mAng, margin: 0.9 }), mHalf);
+            if (mImg) {
+              ctx.drawImage(mImg.canvas, mImg.sx, mImg.sy, mImg.sw, mImg.sh, mx - mHalf, my - mHalf, mHalf * 2, mHalf * 2);
+              moonDrawn = true;
+            }
+          }
+          if (mx !== undefined && !moonDrawn) {
             const mg = ctx.createRadialGradient(mx + lx * mr * 0.4, my + ly * mr * 0.4, mr * 0.1, mx, my, mr);
             mg.addColorStop(0, '#eef2f8');
             mg.addColorStop(0.65, '#a8b0be');
@@ -7045,11 +7419,11 @@
             ctx.beginPath();
             ctx.arc(mx, my, mr, 0, Math.PI * 2);
             ctx.fill();
-            if (isFocusedPlanet && state.showLabels) {
-              ctx.font = '10px system-ui, sans-serif';
-              ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
-              ctx.fillText(m.name, mx + mr + 4, my + 3);
-            }
+          }
+          if (mx !== undefined && isFocusedPlanet && state.showLabels) {
+            ctx.font = '10px system-ui, sans-serif';
+            ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
+            ctx.fillText(m.name, mx + mr + 4, my + 3);
           }
         }
 
