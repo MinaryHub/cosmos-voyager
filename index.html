@@ -703,6 +703,20 @@
       return `${pre}${formatYearsKo(ly)}`;
     }
 
+    // Star counts in Korean large-number units (만·억·조·경), scientific beyond that
+    function formatStarCount(n) {
+      const r1 = (v) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString();
+      if (n < 1.5) return '1개';
+      if (n < 1e4) return `${Math.round(n).toLocaleString()}개`;
+      if (n < 1e8) return `${r1(n / 1e4)}만 개`;
+      if (n < 1e12) return `${r1(n / 1e8)}억 개`;
+      if (n < 1e16) return `${r1(n / 1e12)}조 개`;
+      if (n < 1e20) return `${r1(n / 1e16)}경 개`;
+      const e = Math.floor(Math.log10(n));
+      const sup = String(e).split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(ch)]).join('');
+      return `${(n / Math.pow(10, e)).toFixed(1)} × 10${sup}개`;
+    }
+
     function formatScaleName(logScale) {
       if (logScale < -1.5) return '항성계 / 행성 궤도';
       if (logScale < 2.8) return '근접 성간 우주';
@@ -1056,7 +1070,7 @@
       {
         id: 'milky-way', code: 'MW / 우리 은하', kr: '우리 은하', en: 'Milky Way Galaxy', cat: 'galaxy', morph: 'SB',
         ra: 17.761, dec: -29.008, dist: 26670, type: 'SBbc 막대나선은하', sizeText: '직경 105,700 ly (2~4천억 별)',
-        radiusLy: 53000, redshift: '현재 은하', inc: 0.45, pa: 0.3,
+        radiusLy: 53000, redshift: '현재 은하', inc: 1.0973, pa: 1.7952, // axis = true Galactic North Pole (RA 12h51m, Dec +27.13°): Sun lies in the disk
         desc: '태양계가 속한 막대나선은하로 페르세우스 팔, 방패-센타우루스 팔, 궁수자리 팔, 오리온 지류에 수천억 개의 별이 회전하고 있습니다.'
       },
       {
@@ -3508,6 +3522,79 @@
         }
       `;
 
+
+      // Infinite procedural 3D star volume: world-anchored hashed cells at three cross-fading scale octaves.
+      // Each cell holds as many stars as the host galaxy's density model says it should (disk + spiral arms + bulge,
+      // ~0.004 stars/ly³ near the Sun); when that exceeds the render budget the slots stand for the brightest of them.
+      const VOL_M = SOFTWARE_GL ? 70 : (LOW_END ? 100 : 160);
+      const VOL_K = LOW_END || SOFTWARE_GL ? 5 : 6;
+      const VOL_VS = PREC + NOISE + `
+        attribute vec2 aIdx;
+        uniform vec3 uBase; uniform vec3 uBaseCell; uniform float uCell; uniform float uK; uniform float uM;
+        uniform vec3 uLookGal; uniform vec3 uGA; uniform vec3 uGE1; uniform vec3 uGE2; uniform float uRg; uniform float uShape;
+        uniform vec3 uSunRel; uniform float uCamDist; uniform float uLayerW; uniform float uSlotCap;
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt;
+        varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
+        float rho(vec3 x) {
+          float z = dot(x, uGA);
+          vec3 xp = x - z * uGA;
+          float R = length(xp), r = length(x);
+          float Rn = R / uRg;
+          float dens;
+          if (uShape < 0.5) {
+            float disk = exp(-(Rn - 0.5) / 0.16) * exp(-abs(z) / (0.019 * uRg));
+            float th = atan(dot(xp, uGE2), dot(xp, uGE1));
+            float arm = pow(0.5 + 0.5 * cos(4.0 * (th - log(max(Rn, 0.02)) / tan(0.22))), 3.0);
+            disk *= (0.45 + 1.4 * arm) * (1.0 - smoothstep(0.95, 1.2, Rn));
+            float bulge = 40.0 * exp(-pow(r / (0.05 * uRg), 2.0));
+            dens = disk + bulge + 0.002;
+          } else {
+            dens = 60.0 * exp(-pow(r / (0.12 * uRg), 0.7) * 3.0) + 0.002;
+          }
+          return dens * 0.004;
+        }
+        void cull() { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vB = 0.0; vCol = vec3(0.0); vHalf = 1.0; vCore = 1.0; vHalo = 0.0; vSpike = 0.0; }
+        void main() {
+          float ci = aIdx.x, slot = aIdx.y;
+          vec3 lc = vec3(mod(ci, uK), mod(floor(ci / uK), uK), floor(ci / (uK * uK)));
+          vec3 cid = uBaseCell + lc;
+          vec3 hp = vec3(hash13(cid * 1.37 + slot * 0.731 + 0.13), hash13(cid * 1.91 + slot * 1.37 + 5.7), hash13(cid * 0.77 + slot * 2.11 + 9.1));
+          vec3 rel = uBase + (lc + hp) * uCell;
+          float E = rho(rel + uLookGal) * uCell * uCell * uCell;
+          // Finer octaves get a budget proportional to their smaller volume, so no dense ball forms around the focus
+          if (slot >= uSlotCap || slot + hash13(cid * 2.3 + slot * 0.37 + 17.0) >= E) { cull(); return; }
+          if (length(rel - uSunRel) < 16.0) { cull(); return; } // the real neighbourhood comes from the catalogue
+          vec3 cen = rel - (uBase + vec3(uCell * uK * 0.5));
+          float edgeF = 1.0 - smoothstep(0.25, 1.0, length(cen) / (uCell * uK * 0.5));
+          vec3 v = rel + uF * uCamDist;
+          float cz = dot(v, uF);
+          if (cz < uCamDist * 0.04 || edgeF <= 0.0) { cull(); return; }
+          float sx = uC.x + dot(v, uR) / cz * uFocal;
+          float sy = uC.y - dot(v, uU) / cz * uFocal;
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
+          // Luminosity: Pareto tail; a slot standing for many stars is the brightest of its group
+          float u = max(hash13(cid * 3.1 + slot * 1.7 + 23.0), 1e-4);
+          float boost = max(1.0, E / uM);
+          float L = min(0.12 * pow(u, -1.0 / 1.35) * pow(boost, 0.33), 4e5);
+          float dr = length(v) / uCamDist;
+          float m = clamp(0.44 + 0.19 * log(L) / log(10.0) - 0.45 * log(dr) / log(10.0), 0.0, 1.0);
+          float sd = hash13(cid * 4.3 + slot * 0.91 + 31.0);
+          float tw = 1.0 + 0.25 * smoothstep(0.35, 0.75, m) * sin(uTime * (1.7 + sd * 3.9) + sd * 47.0);
+          vB = 0.085 * exp(m * 3.4) * uAmt * uLayerW * edgeF * tw;
+          vCore = 0.55 + 1.0 * m * m;
+          vHalo = m > 0.78 ? (2.5 + 12.0 * pow((m - 0.78) / 0.22, 1.6)) : 0.0;
+          vSpike = 0.0;
+          float hs = min(max(vCore * 2.6, vHalo) + 0.75, uMaxPt * 0.5 / uPx);
+          vHalf = hs;
+          // Colour: luminous stars run blue-white or giant-orange; the faint majority are warm dwarfs
+          float t = hash13(cid * 5.7 + slot * 0.53 + 41.0);
+          vec3 cHot = vec3(0.70, 0.80, 1.0), cSun = vec3(1.0, 0.95, 0.86), cCool = vec3(1.0, 0.76, 0.56);
+          vCol = L > 20.0 ? (t < 0.6 ? cHot : cCool) : mix(cSun, cCool, t);
+          gl_PointSize = hs * 2.0 * uPx;
+        }
+      `;
+
       // Distant background galaxies (elliptical PSF smudges)
       const GAL_VS = PREC + `
         attribute vec3 aDir; attribute vec3 aCol; attribute vec4 aShape;
@@ -4033,6 +4120,7 @@
       const progGalTex = makeProgram(QUAD_VS, GALTEX_FS, ['aPos']);
       const progNebTex = makeProgram(QUAD_VS, NEBTEX_FS, ['aPos']);
       const progBody = makeProgram(QUAD_VS, BODY_FS, ['aPos']);
+      const progVol = makeProgram(VOL_VS, STAR_FS, ['aIdx']);
       if (!progBake || !progSky || !progStar || !progGal) return api;
 
       const quadBuf = gl.createBuffer();
@@ -4151,6 +4239,16 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
       gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
 
+      const VOL_COUNT = VOL_K * VOL_K * VOL_K * VOL_M;
+      const volBuf = gl.createBuffer();
+      {
+        const idx = new Float32Array(VOL_COUNT * 2);
+        let w = 0;
+        for (let c = 0; c < VOL_K * VOL_K * VOL_K; c++) for (let m = 0; m < VOL_M; m++) { idx[w++] = c; idx[w++] = m; }
+        gl.bindBuffer(gl.ARRAY_BUFFER, volBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+      }
+
       const GAL_COUNT = SOFTWARE_GL ? 700 : (LOW_END ? 1200 : 2200);
       const galData = new Float32Array(GAL_COUNT * 10);
       {
@@ -4242,6 +4340,8 @@
           sky.hostDir = [hx / hl, hy / hl, hz / hl];
         }
         const isEllip = Boolean(host) && (host.morph === 'E' || host.cat === 'bh');
+        sky.host = host;
+        sky.hostInside = host ? 1 - smooth(0.85, 1.45, hc.rel) : 0;
         const warpDim = 1 - 0.6 * o.warp;
         sky.band = (isEllip ? 0 : presence) * warpDim * (host && host.id !== 'milky-way' ? 0.7 : 0.82);
         sky.ellip = (isEllip ? presence : 0) * warpDim;
@@ -4311,8 +4411,121 @@
           gl.disableVertexAttribArray(3);
           gl.drawArrays(gl.POINTS, 0, STAR_COUNT);
         }
+
+        // Infinite 3D star volume (inside a galaxy, from interstellar to galactic scales)
+        if (progVol && sky.host && o.camDist) {
+          const lr = Math.log10(sky.host.radiusLy);
+          const amt = sky.hostInside * smooth(-0.2, 0.7, o.logScale) * (1 - smooth(lr - 0.35, lr + 0.25, o.logScale)) * (1 - smooth(0.02, 0.25, o.warp));
+          if (amt > 0.01) api.drawStarVolume(o, b, px, amt);
+        }
         gl.disable(gl.BLEND);
         return glCanvas;
+      };
+
+      function galaxyBasis(host) {
+        const A = getGalaxyAxis(host);
+        let e1 = Math.abs(A.y) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        const d = e1[0] * A.x + e1[1] * A.y + e1[2] * A.z;
+        e1 = [e1[0] - d * A.x, e1[1] - d * A.y, e1[2] - d * A.z];
+        const l = Math.hypot(e1[0], e1[1], e1[2]) || 1;
+        e1 = [e1[0] / l, e1[1] / l, e1[2] / l];
+        const e2 = [A.y * e1[2] - A.z * e1[1], A.z * e1[0] - A.x * e1[2], A.x * e1[1] - A.y * e1[0]];
+        return { A: [A.x, A.y, A.z], e1, e2 };
+      }
+
+      api.drawStarVolume = function (o, b, px, amt) {
+        const host = sky.host;
+        const hp = getDynamicPos(host, state.simYears);
+        const gb = galaxyBasis(host);
+        const sun = getDynamicPos(CATALOG_MAP.get('sol'), state.simYears);
+        const vr = Math.pow(10, o.logScale);
+        const oct = Math.log2(vr * 0.6);
+        const fl = Math.floor(oct), fr = oct - fl;
+        const isE = host.morph === 'E' || host.cat === 'bh';
+        gl.useProgram(progVol.p);
+        const u = (n) => progVol.u(n);
+        gl.uniform3f(u('uF'), b.fx, b.fy, b.fz);
+        gl.uniform3f(u('uR'), b.rx, b.ry, b.rz);
+        gl.uniform3f(u('uU'), b.ux, b.uy, b.uz);
+        gl.uniform2f(u('uC'), o.cx, o.cy);
+        gl.uniform2f(u('uView'), o.W, o.H);
+        gl.uniform1f(u('uFocal'), o.focal);
+        gl.uniform1f(u('uPx'), px);
+        gl.uniform1f(u('uTime'), o.time);
+        gl.uniform1f(u('uAmt'), amt);
+        gl.uniform1f(u('uMaxPt'), Math.min(POINT_MAX, 96));
+        gl.uniform1f(u('uK'), VOL_K);
+        gl.uniform1f(u('uM'), VOL_M);
+        gl.uniform1f(u('uCamDist'), o.camDist);
+        gl.uniform3f(u('uLookGal'), o.look.x - hp.x, o.look.y - hp.y, o.look.z - hp.z);
+        gl.uniform3fv(u('uGA'), gb.A);
+        gl.uniform3fv(u('uGE1'), gb.e1);
+        gl.uniform3fv(u('uGE2'), gb.e2);
+        gl.uniform1f(u('uRg'), host.radiusLy);
+        gl.uniform1f(u('uShape'), isE ? 1 : 0);
+        gl.uniform3f(u('uSunRel'), sun.x - o.look.x, sun.y - o.look.y, sun.z - o.look.z);
+        gl.bindBuffer(gl.ARRAY_BUFFER, volBuf);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+        for (let i = 1; i < 4; i++) gl.disableVertexAttribArray(i);
+        // Three octaves; the finest fades out and the coarsest fades in as you zoom, so the field never pops
+        const weights = [1 - fr, 1, fr];
+        for (let j = 0; j < 3; j++) {
+          if (weights[j] < 0.01) continue;
+          const C = Math.pow(2, fl + j - 1);
+          const half = Math.floor(VOL_K / 2);
+          const bx = Math.floor(o.look.x / C) - half, by = Math.floor(o.look.y / C) - half, bz = Math.floor(o.look.z / C) - half;
+          const wrap = (v) => ((v % 4096) + 4096) % 4096;
+          gl.uniform1f(u('uCell'), C);
+          gl.uniform3f(u('uBase'), bx * C - o.look.x, by * C - o.look.y, bz * C - o.look.z);
+          gl.uniform3f(u('uBaseCell'), wrap(bx) + j * 911, wrap(by) + j * 577, wrap(bz) + j * 313);
+          gl.uniform1f(u('uLayerW'), weights[j]);
+          gl.uniform1f(u('uSlotCap'), VOL_M * [0.18, 0.45, 1.0][j]);
+          gl.drawArrays(gl.POINTS, 0, VOL_COUNT);
+        }
+      };
+
+      // Number of stars inside the field of view (sphere of radius vr around the look point), from the same model
+      const COUNT_SAMPLES = (() => {
+        const rng = mulberry32(2718), pts = [];
+        for (let i = 0; i < 384; i++) {
+          let x, y, z;
+          do { x = rng() * 2 - 1; y = rng() * 2 - 1; z = rng() * 2 - 1; } while (x * x + y * y + z * z > 1);
+          pts.push([x, y, z]);
+        }
+        return pts;
+      })();
+      let countCache = { frame: -99, value: 0 };
+      api.starsInView = function (look, vr) {
+        if (frameNo - countCache.frame < 15) return countCache.value;
+        // Observable-universe scale: ~2×10¹¹ galaxies × ~10¹¹ stars spread over the 46.5 Gly sphere
+        const GAL_DENSITY = 2e11 / (4 / 3 * Math.PI * Math.pow(4.65e10, 3));
+        let n = GAL_DENSITY * (4 / 3) * Math.PI * vr * vr * vr * 1e11;
+        const host = sky.host;
+        if (host) {
+          const hp = getDynamicPos(host, state.simYears);
+          const gb = galaxyBasis(host);
+          const Rg = host.radiusLy;
+          const isE = host.morph === 'E' || host.cat === 'bh';
+          let sum = 0;
+          for (const s of COUNT_SAMPLES) {
+            const x = look.x - hp.x + s[0] * vr, y = look.y - hp.y + s[1] * vr, z = look.z - hp.z + s[2] * vr;
+            const zz = x * gb.A[0] + y * gb.A[1] + z * gb.A[2];
+            const px2 = x - zz * gb.A[0], py2 = y - zz * gb.A[1], pz2 = z - zz * gb.A[2];
+            const R = Math.hypot(px2, py2, pz2), r = Math.hypot(x, y, z), Rn = R / Rg;
+            let dens;
+            if (!isE) {
+              dens = Math.exp(-(Rn - 0.5) / 0.16) * Math.exp(-Math.abs(zz) / (0.019 * Rg)) * 1.0 * (Rn > 1.2 ? 0 : Rn > 0.95 ? 1 - (Rn - 0.95) / 0.25 : 1);
+              dens += 40 * Math.exp(-Math.pow(r / (0.05 * Rg), 2));
+            } else {
+              dens = 60 * Math.exp(-Math.pow(r / (0.12 * Rg), 0.7) * 3);
+            }
+            sum += dens * 0.004;
+          }
+          const inGal = (sum / COUNT_SAMPLES.length) * (4 / 3) * Math.PI * vr * vr * vr;
+          n = Math.max(n, inGal);
+        }
+        countCache = { frame: frameNo, value: Math.max(1, n) };
+        return countCache.value;
       };
 
       // Ray-traced black hole sprite; returns the GL-canvas sub-rectangle holding the image
@@ -5204,7 +5417,7 @@
       const gpuSky = CosmicGL.ok && state.gpuFx;
       if (gpuSky) {
         const glc = CosmicGL.renderSky({
-          W, H, dpr: state.dpr, basis, cx, cy, focal, warp: warpIntensity, time: state.time, logScale: state.logScale,
+          W, H, dpr: state.dpr, basis, cx, cy, focal, camDist, warp: warpIntensity, time: state.time, logScale: state.logScale,
           look: { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z }
         });
         ctx.drawImage(glc, 0, 0, W, H);
@@ -7524,7 +7737,9 @@
 
     function updateScaleHUD(viewRadius) {
       document.getElementById('hud-scale-name').textContent = formatScaleName(state.logScale);
-      document.getElementById('hud-fov-scale').textContent = `시야 ${formatDistance(viewRadius)} · ${formatLightTime(viewRadius, true)}`;
+      const look = { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z };
+      const starsTxt = (CosmicGL.ok && state.gpuFx && CosmicGL.starsInView) ? ` · 별 ≈ ${formatStarCount(CosmicGL.starsInView(look, viewRadius))}` : '';
+      document.getElementById('hud-fov-scale').textContent = `시야 ${formatDistance(viewRadius)} · ${formatLightTime(viewRadius, true)}${starsTxt}`;
       const slider = document.getElementById('scale-slider');
       if (document.activeElement !== slider) {
         slider.value = state.logScale.toFixed(2);
@@ -8601,7 +8816,9 @@
         const exp = Math.floor(Math.log10(meters));
         const sup = String(exp).split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(ch)] || '').join('');
         document.getElementById('vast-counter').textContent = `10${sup} m`;
-        document.getElementById('vast-readout').textContent = `시야 ${formatDistance(viewLy)} · ${formatLightTime(viewLy)}`;
+        const vLook = { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z };
+        const vStars = (CosmicGL.ok && state.gpuFx) ? ` · 이 안의 별 ≈ ${formatStarCount(CosmicGL.starsInView(vLook, viewLy))}` : '';
+        document.getElementById('vast-readout').textContent = `시야 ${formatDistance(viewLy)} · ${formatLightTime(viewLy)}${vStars}`;
         document.getElementById('vast-progress').style.width = `${(Math.max(0, Math.min(1, (state.logScale - VAST_START) / (VAST_END - VAST_START))) * 100).toFixed(2)}%`;
       },
       // "우리는 여기" — a marker that stays on home while home dwindles to nothing
