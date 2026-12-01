@@ -195,6 +195,7 @@
           <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
           <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
           <button id="btn-toggle-zen" title="무인 우주 다큐멘터리 자동 비행 모드" class="hud-btn text-[var(--primary)] font-semibold">다큐</button>
+          <button id="btn-toggle-vast" title="지구 궤도에서 관측 가능한 우주의 끝까지, 멈추지 않고 멀어지는 여정 (V)" class="hud-btn text-[var(--primary)] font-semibold">광대함</button>
           <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hidden sm:inline-flex hud-btn text-[var(--foreground)]">몰입</button>
           <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--foreground)]">태양</button>
         </div>
@@ -673,14 +674,33 @@
 
     function formatDistance(ly) {
       if (ly === 0) return '0 ly (기준점)';
-      if (ly < 0.0005) {
+      // AU up to ~0.05 ly (3,000 AU) so the Kuiper belt / heliopause / inner Oort range never reads "0.00 ly"
+      if (ly < 0.05) {
         const au = ly * 63241.1;
-        return `${au.toFixed(au < 10 ? 2 : 1)} AU`;
+        return `${au < 10 ? au.toFixed(2) : au < 100 ? au.toFixed(1) : Math.round(au).toLocaleString()} AU`;
       }
       if (ly < 1000) return `${ly.toFixed(ly < 10 ? 2 : ly < 100 ? 1 : 0)} ly`;
       if (ly < 1e6) return `${(ly / 1e3).toFixed(ly < 1e5 ? 1 : 0)} kly`;
       if (ly < 1e9) return `${(ly / 1e6).toFixed(ly < 1e7 ? 2 : 1)} Mly`;
       return `${(ly / 1e9).toFixed(2)} Gly`;
+    }
+
+    // Light-travel time for a distance in light-years ("빛으로 8분", "빛으로 254만 년")
+    function formatYearsKo(y) {
+      const n1 = (v) => (v < 10 ? (Math.round(v * 10) / 10) : Math.round(v)).toLocaleString();
+      if (y < 1e4) return `${n1(y)}년`;
+      if (y < 1e8) return `${n1(y / 1e4)}만 년`;
+      return `${n1(y / 1e8)}억 년`;
+    }
+    function formatLightTime(ly, short) {
+      const pre = short ? '빛 ' : '빛으로 ';
+      const sec = ly * 31557600;
+      if (sec < 1) return `${pre}1초 미만`;
+      if (sec < 60) return `${pre}${Math.round(sec)}초`;
+      if (sec < 3600) return `${pre}${Math.round(sec / 60)}분`;
+      if (sec < 86400) return `${pre}${(Math.round(sec / 360) / 10)}시간`;
+      if (sec < 31557600) return `${pre}${Math.round(sec / 86400)}일`;
+      return `${pre}${formatYearsKo(ly)}`;
     }
 
     function formatScaleName(logScale) {
@@ -2802,6 +2822,7 @@
         revTone.type = 'lowpass'; revTone.frequency.value = 5200;
         const revOut = ctx.createGain(); revOut.gain.value = 0.62;
         this.revIn.connect(conv); conv.connect(revTone); revTone.connect(revOut); revOut.connect(comp);
+        this.revOut = revOut;
 
         this.pinkBuf = this.makeNoise(4, 'pink');
         this.pinkBuf2 = this.makeNoise(4.7, 'pink');
@@ -3054,6 +3075,9 @@
             v.b.frequency.setTargetAtTime(chord[i], t, 1.9);
           });
         }
+
+        // The acoustic space grows with the distances on screen: longer, wetter tail at galactic & cosmic scales
+        this.ramp(this.revOut.gain, 0.45 + 0.42 * clamp01((logScale + 3) / 13), 1.5);
 
         // Pad: ducks & brightens through the warp tunnel
         this.ramp(this.padGain.gain, 0.55 * (1 - 0.55 * w), 0.4);
@@ -4806,6 +4830,9 @@
       }
       updateTimeHUD();
 
+      // 0B) Powers-of-ten journey drives the zoom while active
+      if (VastJourney.active) VastJourney.tick(dtSec);
+
       // 1) Update warp interpolation or lock camera to moving focused object
       let warpIntensity = 0;
       if (state.warp.active) {
@@ -5228,6 +5255,15 @@
                                 (state.selectedObj && obj.id === state.selectedObj.id);
         const isSkyLandmark = SKY_LANDMARK_IDS.has(obj.id) &&
                               !(obj.id === 'milky-way' && state.logScale < 3.6);
+        // Powers-of-ten journey: honest collapse of everything near home. Past galactic scale no single star is
+        // visible (not even our neighbours), nebulae go next, and at cosmic scale everything within 4% of the frame
+        // shrinks into the same invisible point as home — only the distant quasars and first galaxies remain.
+        if (VastJourney.active && obj.id !== 'sol') {
+          if ((obj.cat === 'star' || (obj.cat === 'bh' && obj.morph === 'BH')) && state.logScale > 3.2) continue;
+          if (obj.cat === 'nebula' && state.logScale > 5.0) continue;
+          if (obj.morph === 'CMB') continue; // the horizon is drawn as the enclosing sphere, not a point at home
+          if (state.logScale > 9.2 && (obj.dist || 0) < viewRadius * 0.04) continue; // within 4% of the frame = merged into home
+        }
         if (!isFocusOrSelect && !isSkyLandmark) {
           if (obj.cat === 'star' && !obj.parentGalaxy && state.logScale > 5.3) continue;
           if (obj.parentGalaxy && state.logScale > 5.8) continue;
@@ -5280,6 +5316,9 @@
       for (let i = 0; i < renderItems.length; i++) {
         const item = renderItems[i];
         const { obj, dyn, proj, rx, ry, rz, d, isSkyProj } = item;
+        // Powers-of-ten journey: home (the Sun) dwindles and finally vanishes, leaving only the "우리는 여기" marker
+        const homeVanish = (VastJourney.active && obj.id === 'sol') ? 1 - Math.min(1, Math.max(0, (state.logScale + 0.8) / 2.6)) : 1;
+        if (homeVanish <= 0.01) continue;
         const isSelected = state.selectedObj && state.selectedObj.id === obj.id;
         const isHovered = state.hoveredObj && state.hoveredObj.id === obj.id;
         const isFocused = state.focusedObj && state.focusedObj.id === obj.id;
@@ -5450,8 +5489,9 @@
             ctx.fill();
           }
 
-          ctx.globalAlpha = isSelected || isFocused ? 0.98 : 0.88;
-          ctx.drawImage(hdrSprite, proj.x - hdrR, proj.y - hdrR, hdrR * 2, hdrR * 2);
+          ctx.globalAlpha = (isSelected || isFocused ? 0.98 : 0.88) * homeVanish;
+          const vr = hdrR * (0.35 + 0.65 * homeVanish);
+          ctx.drawImage(hdrSprite, proj.x - vr, proj.y - vr, vr * 2, vr * 2);
           ctx.restore();
         } else if (obj.morph !== 'CMB' && obj.morph !== 'VOID') {
           const sprite = getGlowSprite(obj.color);
@@ -5509,7 +5549,7 @@
         });
 
         // Queue smart non-overlapping labels
-        if (state.showLabels) {
+        if (state.showLabels && homeVanish > 0.6) {
           const priority = isSelected ? 1000 : isHovered ? 950 : isFocused ? 900 : (obj.parentGalaxy ? 20 : 100) - Math.log10(d + 1);
           labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: spriteRadius + 7, priority, isSelected, isHovered, isFocused, isSky: false });
         }
@@ -5588,6 +5628,9 @@
           ctx.fillText(text, lx, ly);
         }
       }
+
+      // 8B) "우리는 여기" home marker during the powers-of-ten journey (home stays at the anchor = screen centre)
+      if (VastJourney.active) VastJourney.drawHomeMarker(cx, cy);
 
       // 9) Optical Viewport Vignette + Precision Spacecraft Explorer HUD
       drawSpacecraftHUD(basis, camDist, focal, cx, cy, W, H, lookX, lookY, lookZ, warpIntensity);
@@ -7107,7 +7150,7 @@
 
     function updateScaleHUD(viewRadius) {
       document.getElementById('hud-scale-name').textContent = formatScaleName(state.logScale);
-      document.getElementById('hud-fov-scale').textContent = `시야 ${formatDistance(viewRadius)}`;
+      document.getElementById('hud-fov-scale').textContent = `시야 ${formatDistance(viewRadius)} · ${formatLightTime(viewRadius, true)}`;
       const slider = document.getElementById('scale-slider');
       if (document.activeElement !== slider) {
         slider.value = state.logScale.toFixed(2);
@@ -8043,6 +8086,175 @@
       }
     };
 
+    // =========================================================================
+    // 12C. "광대함" — POWERS-OF-TEN JOURNEY
+    //     One unbroken logarithmic pull-back from Earth's orbit to the edge of the observable universe
+    //     (~15.5 orders of magnitude), with a live 10ⁿ m counter, light-travel time and terse milestones.
+    // =========================================================================
+    const VAST_MILESTONES = [
+      { ls: -4.8, title: '지구 궤도 — 1 AU', text: '태양의 빛이 지구에 닿는 데 8분 20초. 지금 보는 태양은 8분 전의 태양이다.' },
+      { ls: -3.6, title: '태양계 — 해왕성 30 AU', text: '해왕성까지 빛으로 4시간. 보이저 2호는 그곳에 닿는 데 12년이 걸렸다.' },
+      { ls: -2.56, title: '빛으로 하루', text: '보이저 1호는 49년을 날아 이제야 빛으로 하루 거리에 닿았다. 인류가 만든 것 중 가장 먼 것이다.' },
+      { ls: -0.3, title: '오르트 구름', text: '혜성들의 마지막 저장고. 태양의 중력은 이 근처에서 다른 별들과 다투기 시작한다.' },
+      { ls: 0.65, title: '프록시마 센타우리 — 4.24광년', text: '가장 가까운 별. 보이저 1호의 속도로 약 7만 5천 년이 걸린다.' },
+      { ls: 2.4, title: '밤하늘의 별', text: '맨눈에 보이는 별은 대부분 수천 광년 안쪽에 있다. 은하로 보면, 바로 옆집이다.' },
+      { ls: 4.75, title: '우리 은하 — 지름 10만 광년', text: '별 1천억~4천억 개. 태양은 그중 하나이고, 은하를 한 바퀴 도는 데 2억 3천만 년이 걸린다.' },
+      { ls: 6.45, title: '국부 은하군 — 안드로메다 254만 광년', text: '지금 보이는 안드로메다의 빛은 호모 사피엔스가 나타나기 훨씬 전에 출발했다.' },
+      { ls: 8.3, title: '라니아케아 초은하단 — 지름 5억 광년', text: '은하 약 10만 개가 하나의 중력 흐름에 실려 간다. 우리 은하는 그 가장자리 어딘가에 있다.' },
+      { ls: 9.75, title: '우주 거대구조', text: '은하는 필라멘트를 따라 늘어서고, 그 사이에는 지름 수억 광년의 텅 빈 공동이 있다.' },
+      { ls: 10.62, title: '관측 가능한 우주 — 반지름 465억 광년', text: '은하 수천억 개. 이 거리에서 지구는 한 점조차 되지 못한다.' }
+    ];
+    const VAST_START = -4.95, VAST_END = 10.72;
+
+    const VastJourney = {
+      active: false,
+      el: null,
+      idx: -1,
+      holdT: 0,
+      saved: null,
+      ensureEl() {
+        if (this.el) return this.el;
+        const el = document.createElement('div');
+        el.id = 'vast-hud';
+        el.style.cssText = 'position:fixed;inset:0;z-index:45;pointer-events:none;display:none;font-family:inherit;color:#eef4fb;';
+        el.innerHTML = `
+          <div style="position:absolute;top:max(14px,env(safe-area-inset-top));left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:4px;">
+            <div style="font-size:10px;letter-spacing:0.32em;color:#9fb6d1;">POWERS OF TEN · 광대함</div>
+            <div id="vast-counter" style="font-size:clamp(34px,8vw,58px);font-weight:200;letter-spacing:0.04em;line-height:1.05;font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(150,200,255,0.25);">10<sup>11</sup> m</div>
+            <div id="vast-readout" style="font-size:12px;letter-spacing:0.08em;color:#b9cbe0;font-variant-numeric:tabular-nums;"></div>
+          </div>
+          <button id="vast-exit" type="button" style="pointer-events:auto;position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;padding:6px 12px;border-radius:999px;border:1px solid rgba(200,225,255,0.22);background:rgba(4,8,16,0.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#eef4fb;font-size:11px;cursor:pointer;">종료 ✕</button>
+          <div style="position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;">
+            <div id="vast-caption" style="max-width:640px;text-align:center;padding:12px 16px;border-radius:12px;background:linear-gradient(to top,rgba(0,0,0,0.72),rgba(0,0,0,0.38));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transform:translateY(6px);transition:opacity 0.9s ease,transform 0.9s ease;">
+              <div id="vast-title" style="font-size:13px;font-weight:600;letter-spacing:0.04em;color:#cfe6ff;"></div>
+              <div id="vast-text" style="font-size:13px;line-height:1.6;margin-top:4px;color:rgba(238,244,251,0.95);"></div>
+            </div>
+            <div style="width:min(560px,86vw);height:1px;background:rgba(200,225,255,0.14);position:relative;">
+              <div id="vast-progress" style="position:absolute;left:0;top:-0.5px;height:2px;width:0;background:#cfe6ff;box-shadow:0 0 8px rgba(160,210,255,0.6);"></div>
+            </div>
+          </div>`;
+        document.body.appendChild(el);
+        el.querySelector('#vast-exit').addEventListener('click', () => this.stop());
+        this.el = el;
+        return el;
+      },
+      start() {
+        if (this.active) return;
+        stopTourAuto();
+        if (ZenDocumentary.active) ZenDocumentary.stop();
+        if (state.focusedPlanet) exitPlanetOrbit(false);
+        this.ensureEl().style.display = 'block';
+        this.saved = { timePlaying: state.timePlaying, autoTimeRate: state.autoTimeRate, timeRate: state.timeRate, showMotion: state.showMotion };
+        // Near-frozen time: the cosmos holds still while you leave it behind
+        state.autoTimeRate = false;
+        state.timeRate = 1 / 365.25;
+        state.timePlaying = true;
+        state.showMotion = false;
+        state.warp.active = false;
+        document.getElementById('warp-hud').classList.add('hidden');
+        const sol = CATALOG_MAP.get('sol');
+        state.focusedObj = sol;
+        state.selectedObj = null;
+        state.freeOffset = { x: 0, y: 0, z: 0 };
+        state.anchor = getDynamicPos(sol, state.simYears);
+        state.logScale = state.targetLogScale = state.prevLogScale = VAST_START;
+        state.targetPitch = 0.5;
+        this.active = true;
+        this.idx = -1;
+        this.holdT = 0;
+        setCinemaMode(true);
+        document.getElementById('btn-exit-cinema').classList.add('hidden');
+        if (!state.audioEnabled) {
+          state.audioEnabled = SpaceAudio.toggle(true);
+        }
+        syncToggleStyles();
+        updateTopLocation();
+      },
+      stop() {
+        if (!this.active) return;
+        this.active = false;
+        if (this.el) this.el.style.display = 'none';
+        const cap = document.getElementById('vast-caption');
+        if (cap) { cap.style.opacity = '0'; cap.style.transform = 'translateY(6px)'; }
+        if (this.saved) {
+          state.autoTimeRate = this.saved.autoTimeRate;
+          state.timeRate = this.saved.timeRate;
+          state.timePlaying = this.saved.timePlaying;
+          state.showMotion = this.saved.showMotion;
+          this.saved = null;
+        }
+        state.targetLogScale = state.logScale;
+        if (!state.selectedObj) state.selectedObj = state.focusedObj;
+        setCinemaMode(false);
+        syncTimeButtons();
+        syncToggleStyles();
+      },
+      showCaption(m) {
+        const cap = document.getElementById('vast-caption');
+        cap.style.opacity = '0';
+        cap.style.transform = 'translateY(6px)';
+        setTimeout(() => {
+          if (!this.active) return;
+          document.getElementById('vast-title').textContent = m.title;
+          document.getElementById('vast-text').textContent = m.text;
+          cap.style.opacity = '1';
+          cap.style.transform = 'translateY(0)';
+        }, 380);
+      },
+      // Advance the pull-back: constant logarithmic speed, easing off just after each milestone so it can be read
+      tick(dt) {
+        if (!this.active) return;
+        const ls = state.logScale;
+        if (ls < VAST_END) {
+          const lastLs = this.idx >= 0 ? VAST_MILESTONES[this.idx].ls : VAST_START;
+          const since = Math.max(0, ls - lastLs);
+          const ease = 0.22 + 0.78 * Math.min(1, since / 0.9);
+          const start = Math.min(1, (ls - VAST_START) / 0.25 + 0.25);
+          const next = Math.min(VAST_END, ls + dt * 0.30 * ease * start);
+          state.logScale = state.targetLogScale = next;
+        } else {
+          this.holdT += dt;
+          if (this.holdT > 14) { this.stop(); return; }
+        }
+        while (this.idx + 1 < VAST_MILESTONES.length && state.logScale >= VAST_MILESTONES[this.idx + 1].ls) {
+          this.idx++;
+          this.showCaption(VAST_MILESTONES[this.idx]);
+          if (state.audioEnabled) SpaceAudio.playSelect(this.idx < 6 ? 392 : 261.63);
+        }
+        // HUD: 10ⁿ metres, distance & light-travel time, journey progress
+        const viewLy = Math.pow(10, state.logScale);
+        const meters = viewLy * 9.4607e15;
+        const exp = Math.floor(Math.log10(meters));
+        const sup = String(exp).split('').map(ch => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(ch)] || '').join('');
+        document.getElementById('vast-counter').textContent = `10${sup} m`;
+        document.getElementById('vast-readout').textContent = `시야 ${formatDistance(viewLy)} · ${formatLightTime(viewLy)}`;
+        document.getElementById('vast-progress').style.width = `${(Math.max(0, Math.min(1, (state.logScale - VAST_START) / (VAST_END - VAST_START))) * 100).toFixed(2)}%`;
+      },
+      // "우리는 여기" — a marker that stays on home while home dwindles to nothing
+      drawHomeMarker(cx, cy) {
+        if (!this.active || state.logScale < -1.4) return;
+        const a = Math.min(1, (state.logScale + 1.4) / 0.8);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = 'rgba(207, 230, 255, 0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx + 5, cy - 5);
+        ctx.lineTo(cx + 34, cy - 34);
+        ctx.lineTo(cx + 46, cy - 34);
+        ctx.stroke();
+        ctx.font = '12px system-ui, -apple-system, sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(238, 244, 251, 0.95)';
+        ctx.fillText('우리는 여기', cx + 50, cy - 35);
+        ctx.restore();
+      }
+    };
+    document.getElementById('btn-toggle-vast').addEventListener('click', () => VastJourney.start());
+
     document.getElementById('btn-toggle-cockpit').addEventListener('click', () => {
       state.showCockpit = !state.showCockpit;
       syncToggleStyles();
@@ -8062,7 +8274,7 @@
     });
     document.getElementById('btn-exit-planet').addEventListener('click', () => exitPlanetOrbit(true));
     document.getElementById('btn-toggle-cinema').addEventListener('click', () => setCinemaMode(true));
-    document.getElementById('btn-exit-cinema').addEventListener('click', () => setCinemaMode(false));
+    document.getElementById('btn-exit-cinema').addEventListener('click', () => { if (VastJourney.active) VastJourney.stop(); else setCinemaMode(false); });
 
     document.getElementById('btn-toggle-labels').addEventListener('click', () => {
       state.showLabels = !state.showLabels;
@@ -8227,6 +8439,7 @@
           state.warp.active = false;
           document.getElementById('warp-hud').classList.add('hidden');
           const ratio = lastPinchDist / d;
+          if (VastJourney.active) VastJourney.stop();
           state.targetLogScale = Math.max(-5.6, Math.min(10.85, state.targetLogScale + Math.log10(ratio) * 1.8));
         }
         lastPinchDist = d;
@@ -8302,23 +8515,28 @@
       e.preventDefault();
       state.warp.active = false;
       document.getElementById('warp-hud').classList.add('hidden');
+      if (VastJourney.active) VastJourney.stop();
       const delta = Math.sign(e.deltaY) * Math.min(0.35, Math.abs(e.deltaY) * 0.0014 + 0.06);
       state.targetLogScale = Math.max(-5.6, Math.min(10.85, state.targetLogScale + delta));
     }, { passive: false });
 
-    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode, G for GPU deep-sky FX, Esc to exit Zen/Cinema)
+    // Keyboard shortcuts (WASD/QE flight, Enter to warp, Space to play/pause, H for Cinema Mode, V for the powers-of-ten journey, G for GPU deep-sky FX, Esc to exit)
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (e.key === 'Escape') {
-        if (state.zenMode) ZenDocumentary.stop();
+        if (VastJourney.active) VastJourney.stop();
+        else if (state.zenMode) ZenDocumentary.stop();
         else if (state.cinemaMode) setCinemaMode(false);
         else if (state.focusedPlanet) exitPlanetOrbit(true);
       } else if (['w', 'a', 's', 'd', 'q', 'e', 'Shift'].includes(k)) {
         state.keys.add(k);
       } else if (k === 'h') {
-        if (state.zenMode) ZenDocumentary.stop();
+        if (VastJourney.active) VastJourney.stop();
+        else if (state.zenMode) ZenDocumentary.stop();
         else setCinemaMode(!state.cinemaMode);
+      } else if (k === 'v' && !e.metaKey && !e.ctrlKey) {
+        if (VastJourney.active) VastJourney.stop(); else VastJourney.start();
       } else if (k === 'g' && !e.metaKey && !e.ctrlKey) {
         state.gpuFx = !state.gpuFx;
         showToast(state.gpuFx
