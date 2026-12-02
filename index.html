@@ -2110,6 +2110,182 @@
       return off;
     }
 
+    // 1C) Procedural SOHO/Eclipse-Grade Volumetric Fibrous Corona Texture (192x192 polar-mapped gossamer plasma)
+    const CORONA_TEX_CACHE = new Map();
+    function getStarCoronaTexture(star) {
+      const key = star.id || star.color || 'default';
+      if (CORONA_TEX_CACHE.has(key)) return CORONA_TEX_CACHE.get(key);
+      const size = 192;
+      const half = size * 0.5;
+      const off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(size, size);
+      const data = img.data;
+      const [br, bg, bb] = hexToRgb(star.color || '#ffe8b6');
+      const seed = hashString('corona-' + key) % 10000;
+      const isBlue = bb > br + 12;
+      const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
+      const magTilt = ((seed % 100) / 100 - 0.5) * 0.9;
+      const twistSign = (seed & 1) ? 1 : -1;
+      const rLimb = 0.27; // Star limb sits at 27% of corona texture radius (corona spans up to 3.7x r)
+
+      // Pre-build 3 asymmetric equatorial helmet streamer lobes (like real total solar eclipse corona!)
+      const rng = mulberry32(seed + 41);
+      const lobes = [];
+      for (let i = 0; i < 3; i++) {
+        const side = i < 2 ? (i * Math.PI + (rng() - 0.5) * 0.55) : (rng() * Math.PI * 2);
+        lobes.push({
+          ang: magTilt + side,
+          width: 0.34 + rng() * 0.30,
+          reach: 0.72 + rng() * 0.45,
+          strength: i < 2 ? (0.85 + rng() * 0.35) : (0.45 + rng() * 0.3)
+        });
+      }
+
+      for (let y = 0; y < size; y++) {
+        const dy = (y - half + 0.5) / half;
+        for (let x = 0; x < size; x++) {
+          const dx = (x - half + 0.5) / half;
+          const rad = Math.hypot(dx, dy);
+          if (rad >= 1.0 || rad < 0.20) continue;
+
+          const theta = Math.atan2(dy, dx);
+          const u = ((theta / (Math.PI * 2)) % 1 + 1) % 1;
+          const dr = Math.max(0, rad - rLimb);
+          const innerMask = Math.min(1, Math.max(0, (rad - 0.20) / 0.065));
+          const outerEdge = Math.max(0, 1 - rad * rad * rad);
+
+          // Gentle Parker-spiral magnetic twist + domain warping for silky natural plasma flow
+          const uSpiral = ((u + dr * 0.075 * twistSign) % 1 + 1) % 1;
+          const warp = (valueNoiseWrapX(uSpiral * 6, dr * 2.3, 6, seed + 19) - 0.5) * 0.048;
+          const uW = ((uSpiral + warp) % 1 + 1) % 1;
+
+          // Asymmetric broad helmet streamers (narrowing smoothly outward like magnetic cusps)
+          let streamerEnv = 0.24;
+          for (let l = 0; l < lobes.length; l++) {
+            const lb = lobes[l];
+            let da = Math.abs(theta - lb.ang);
+            if (da > Math.PI) da = Math.PI * 2 - da;
+            const pinchedW = lb.width / (1 + dr * 2.1);
+            const lobeVal = Math.exp(-(da * da) / (2 * pinchedW * pinchedW));
+            streamerEnv += lobeVal * lb.strength * Math.exp(-dr * (2.6 / lb.reach));
+          }
+
+          // Fine polar magnetic plumes near magnetic north/south poles
+          const eqSin = Math.abs(Math.sin(theta - magTilt));
+          const polarMask = Math.pow(Math.max(0, 1 - eqSin), 2.1);
+          const polarBrush = polarMask > 0.04
+            ? polarMask * Math.pow(valueNoiseWrapX(uW * 24, dr * 1.2, 24, seed + 131), 1.45) * 0.65
+            : 0;
+
+          // Multi-scale hair-thin fibrous magnetic striations (SOHO/eclipse gossamer texture)
+          const medStriation = Math.pow(Math.max(0, fbmWrapX(uW, dr * 1.2, 14, 2, 2, seed + 257)), 1.35);
+          const fineStriation = Math.pow(Math.max(0, valueNoiseWrapX(uW * 34, dr * 3.2, 34, seed + 409)), 1.65);
+
+          // Turbulent chromospheric spicule transition right off the boiling photosphere limb
+          const spicule = dr < 0.24
+            ? Math.pow(valueNoiseWrapX(u * 42, dr * 13.5, 42, seed + 613), 1.3) * Math.exp(-dr * 15.5)
+            : 0;
+
+          const fallInner = Math.exp(-dr * 9.8);
+          const fallMid = Math.exp(-dr * (isSupergiant ? 3.4 : 4.2));
+          const fallFar = Math.exp(-dr * 2.35);
+
+          const fibrous = (0.38 + medStriation * 0.72 + fineStriation * 0.58) * streamerEnv;
+          const density = innerMask * outerEdge * (
+            fallInner * (0.58 + spicule * 0.78) +
+            fallMid * (fibrous * 0.52 + polarBrush * 0.48) +
+            fallFar * (fibrous * 0.22)
+          );
+
+          const alpha = Math.max(0, Math.min(1, density));
+          if (alpha < 0.004) continue;
+
+          // Physically inspired K-corona & chromosphere thermal gradient:
+          // Inner limb = scorching white-gold (with subtle H-alpha warmth), mid = star spectrum, outer = pearlescent silver-tinted scattering
+          const hotInner = Math.exp(-dr * 11.0);
+          const farPearl = Math.min(1, dr * 1.65);
+          const spTint = spicule * 0.65;
+
+          let pr, pg, pb;
+          if (isBlue) {
+            pr = br * (0.85 - farPearl * 0.1) + 255 * hotInner * 0.42 + 175 * farPearl * 0.22;
+            pg = bg * (0.92 - farPearl * 0.05) + 252 * hotInner * 0.36 + 215 * farPearl * 0.18;
+            pb = bb * 0.96 + 255 * hotInner * 0.25 + 255 * farPearl * 0.12;
+          } else {
+            pr = br * (0.82 + farPearl * 0.06) + 255 * (hotInner * 0.48 + spTint * 0.28) + 95 * farPearl * 0.18;
+            pg = bg * (0.76 - spTint * 0.22) + 236 * hotInner * 0.42 + 92 * farPearl * 0.20;
+            pb = bb * (0.64 - spTint * 0.30) + 205 * hotInner * 0.38 + 98 * farPearl * 0.22;
+          }
+
+          const idx = (y * size + x) * 4;
+          data[idx]     = Math.min(255, Math.max(0, Math.round(pr)));
+          data[idx + 1] = Math.min(255, Math.max(0, Math.round(pg)));
+          data[idx + 2] = Math.min(255, Math.max(0, Math.round(pb)));
+          data[idx + 3] = Math.min(255, Math.round(alpha * 235));
+        }
+      }
+      octx.putImageData(img, 0, 0);
+      CORONA_TEX_CACHE.set(key, off);
+      return off;
+    }
+
+    // 1D) Star-Specific Localized Active Magnetic Regions (Asymmetric NASA SDO Prominences, CME Plumes & X-Class Flare Sites)
+    const STAR_PROM_CACHE = new Map();
+    function getStarProminences(star) {
+      const key = star.id || 'default';
+      if (STAR_PROM_CACHE.has(key)) return STAR_PROM_CACHE.get(key);
+      const seed = hashString('sdo-prom-' + key);
+      const rng = mulberry32(seed);
+      const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
+      const isActiveDwarf = ['proxima', 'trappist1', 'barnard', 'wolf359', 'ross128'].includes(star.id);
+      const magTilt = ((seed % 100) / 100 - 0.5) * 0.9;
+
+      // Active magnetic regions cluster naturally in mid-latitude active belts (NEVER evenly spaced petals!)
+      const regions = [];
+      const count = isSupergiant ? 4 : isActiveDwarf ? 4 : 3;
+      const kinds = ['eruptive', 'arcade', 'flare', 'arcade'];
+      for (let i = 0; i < count; i++) {
+        // Place along active magnetic latitude bands with organic asymmetry
+        const hemi = i % 2 === 0 ? 1 : -1;
+        const side = i < 2 ? (i * Math.PI + (rng() - 0.5) * 0.85) : (rng() * Math.PI * 2);
+        const baseAng = magTilt + side + hemi * (0.22 + rng() * 0.42);
+        const kind = kinds[i % kinds.length];
+        const strands = [];
+        const strandCount = kind === 'eruptive' ? 11 : kind === 'arcade' ? 9 : 7;
+        for (let s = 0; s < strandCount; s++) {
+          const frac = (s / (strandCount - 1)) - 0.5; // -0.5 .. 0.5
+          strands.push({
+            footShift1: (rng() - 0.5) * 0.045 + frac * 0.032,
+            footShift2: (rng() - 0.5) * 0.045 - frac * 0.025,
+            heightMult: 0.72 + rng() * 0.54,
+            leanShift: (rng() - 0.5) * 0.12 + frac * 0.08,
+            waveFreq: 2.2 + rng() * 3.4,
+            waveAmp: 0.035 + rng() * 0.065,
+            wavePhase: rng() * Math.PI * 2,
+            thickness: 0.55 + rng() * 0.95,
+            heatBias: rng(),
+            isOpenTip: kind === 'eruptive' && (s % 3 === 0 || rng() > 0.52)
+          });
+        }
+        regions.push({
+          kind,
+          baseAng,
+          rotSpeed: (0.008 + rng() * 0.006) * (i % 2 === 0 ? 1 : 0.85),
+          span: kind === 'flare' ? (0.055 + rng() * 0.035) : (0.085 + rng() * 0.075),
+          heightRatio: (isSupergiant ? 0.24 : isActiveDwarf ? 0.22 : 0.16) * (kind === 'eruptive' ? (1.25 + rng() * 0.45) : kind === 'flare' ? (0.62 + rng() * 0.28) : (0.85 + rng() * 0.38)),
+          lean: (rng() - 0.5) * 0.48 + (kind === 'eruptive' ? (rng() > 0.5 ? 0.24 : -0.24) : 0),
+          cycleSpeed: 0.14 + rng() * 0.12, // Slow, hypnotic real-space plasma evolution
+          cyclePhase: rng() * Math.PI * 2,
+          strands
+        });
+      }
+      STAR_PROM_CACHE.set(key, regions);
+      return regions;
+    }
+
     // 2) Procedural Planetary Surface Textures (Earth continents+clouds+night lights, Jupiter bands+GRS, Mars, Venus, Ice Giants, Regolith)
     const PLANET_TEX_CACHE = new Map();
     function getPlanetTexture(starId, pl) {
@@ -4936,36 +5112,44 @@
       octx.fillStyle = outer;
       octx.fillRect(0, 0, size, size);
 
-      // 2) Razor-Thin Optical Diffraction Spikes (subtle telescope glint)
+      // 2) Feathered Multi-Pass Hairline Optical Diffraction Rays (silky telescope optics, zero polygon edges)
       octx.save();
       octx.translate(half, half);
       octx.globalCompositeOperation = 'lighter';
+      octx.lineCap = 'round';
 
       const drawSpike = (angle, len, thick, alpha, chromatic) => {
         octx.save();
         octx.rotate(angle);
-        const sg = octx.createLinearGradient(-len, 0, len, 0);
-        sg.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-        sg.addColorStop(0.28, chromatic ? `rgba(115, 205, 255, ${(alpha * 0.20).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(alpha * 0.18).toFixed(3)})`);
-        sg.addColorStop(0.44, `rgba(${Math.min(255, r + 55)}, ${Math.min(255, g + 50)}, ${Math.min(255, b + 45)}, ${(alpha * 0.62).toFixed(3)})`);
-        sg.addColorStop(0.5, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
-        sg.addColorStop(0.56, `rgba(${Math.min(255, r + 55)}, ${Math.min(255, g + 50)}, ${Math.min(255, b + 45)}, ${(alpha * 0.62).toFixed(3)})`);
-        sg.addColorStop(0.72, chromatic ? `rgba(255, 205, 130, ${(alpha * 0.20).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(alpha * 0.18).toFixed(3)})`);
-        sg.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-        octx.fillStyle = sg;
-        octx.beginPath();
-        octx.moveTo(-len, 0);
-        octx.quadraticCurveTo(0, -thick, len, 0);
-        octx.quadraticCurveTo(0, thick, -len, 0);
-        octx.closePath();
-        octx.fill();
+        const passes = [
+          { w: thick * 3.2, a: alpha * 0.14 },
+          { w: thick * 1.4, a: alpha * 0.34 },
+          { w: Math.max(0.55, thick * 0.55), a: alpha * 0.78 }
+        ];
+        for (let p = 0; p < passes.length; p++) {
+          const pa = passes[p].a;
+          const sg = octx.createLinearGradient(-len, 0, len, 0);
+          sg.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+          sg.addColorStop(0.24, chromatic ? `rgba(115, 205, 255, ${(pa * 0.16).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(pa * 0.14).toFixed(3)})`);
+          sg.addColorStop(0.42, `rgba(${Math.min(255, r + 55)}, ${Math.min(255, g + 50)}, ${Math.min(255, b + 45)}, ${(pa * 0.52).toFixed(3)})`);
+          sg.addColorStop(0.5, `rgba(255, 255, 255, ${pa.toFixed(3)})`);
+          sg.addColorStop(0.58, `rgba(${Math.min(255, r + 55)}, ${Math.min(255, g + 50)}, ${Math.min(255, b + 45)}, ${(pa * 0.52).toFixed(3)})`);
+          sg.addColorStop(0.76, chromatic ? `rgba(255, 205, 130, ${(pa * 0.16).toFixed(3)})` : `rgba(${r}, ${g}, ${b}, ${(pa * 0.14).toFixed(3)})`);
+          sg.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+          octx.strokeStyle = sg;
+          octx.lineWidth = passes[p].w;
+          octx.beginPath();
+          octx.moveTo(-len, 0);
+          octx.lineTo(len, 0);
+          octx.stroke();
+        }
         octx.restore();
       };
 
-      drawSpike(0, half * 0.88, 1.15, 0.72, true);
-      drawSpike(Math.PI / 2, half * 0.84, 1.05, 0.66, false);
-      drawSpike(Math.PI / 4, half * 0.34, 0.65, 0.22, false);
-      drawSpike(-Math.PI / 4, half * 0.34, 0.65, 0.22, false);
+      drawSpike(0, half * 0.84, 0.95, 0.62, true);
+      drawSpike(Math.PI / 2, half * 0.80, 0.88, 0.56, false);
+      drawSpike(Math.PI / 4, half * 0.28, 0.55, 0.16, false);
+      drawSpike(-Math.PI / 4, half * 0.28, 0.55, 0.16, false);
 
       // 3) Pinpoint White-Hot Airy Core
       const core = octx.createRadialGradient(0, 0, 0, 0, 0, 4.8);
@@ -6463,13 +6647,161 @@
       ctx.restore();
     }
 
-    // Photorealistic Living Star (Dual-Layer Boiling fBM Plasma + Solar Wind + Prominence Knots + Exotic Envelopes + JWST Chromatic Spikes)
+    // NASA SDO 304A-Grade Volumetric Multi-Filament Solar Prominence & Magnetic Flare Renderer
+    function drawSolarProminence(reg, r, t, promFade, cr, cg, cb, isBlue, spCore, spMid, spVeil) {
+      const cycle = 0.52 + 0.48 * Math.sin(t * reg.cycleSpeed + reg.cyclePhase);
+      const ang = reg.baseAng + t * reg.rotSpeed;
+      const halfSpan = r * reg.span;
+      const hPeak = r * reg.heightRatio * (0.72 + 0.46 * cycle);
+      const leanY = hPeak * reg.lean;
+      const rBase = r * 0.978;
+
+      ctx.save();
+      ctx.rotate(ang);
+
+      // A) Diffuse Volumetric Plasma Curtain (translucent H-alpha / ionized gas cloud behind fine magnetic fibers)
+      const spineSteps = reg.kind === 'eruptive' ? 9 : 7;
+      for (let i = 0; i < spineSteps; i++) {
+        const u = (i + 0.5) / spineSteps;
+        const arch = Math.sin(u * Math.PI);
+        const omt = 1 - u;
+        const sx = rBase + hPeak * Math.pow(arch, 0.88) * 0.92 + Math.sin(u * 6.2 + t * 0.45 + reg.cyclePhase) * hPeak * 0.06;
+        const sy = (omt * (-halfSpan) + u * halfSpan) + leanY * arch + Math.cos(u * 5.0 - t * 0.35 + reg.cyclePhase) * hPeak * 0.05;
+        const puffR = Math.max(2.2, r * (0.048 + 0.068 * arch) * (reg.kind === 'eruptive' ? 1.25 : 0.92));
+
+        // Outer cooler fiery crimson-orange (or ionized cobalt) plasma mist
+        ctx.globalAlpha = (0.09 + 0.11 * arch) * promFade * (0.72 + 0.28 * cycle);
+        ctx.drawImage(spVeil, sx - puffR * 1.45, sy - puffR * 1.45, puffR * 2.9, puffR * 2.9);
+
+        // Hotter inner luminous plasma spine
+        ctx.globalAlpha = (0.07 + 0.09 * (1 - arch * 0.35)) * promFade * (0.72 + 0.28 * cycle);
+        ctx.drawImage(spMid, sx - puffR * 0.85, sy - puffR * 0.85, puffR * 1.7, puffR * 1.7);
+      }
+
+      // Eruptive CME wispy rising plasma mist curling outward from the crest
+      if (reg.kind === 'eruptive') {
+        for (let k = 0; k < 4; k++) {
+          const kf = (k + 1) / 4;
+          const drift = Math.sin(t * 0.28 + reg.cyclePhase + k * 0.9) * hPeak * 0.14;
+          const px = rBase + hPeak * (0.85 + kf * 0.68);
+          const py = leanY * (1.0 + kf * 0.85) + drift;
+          const pr = Math.max(2.5, r * (0.07 + kf * 0.065));
+          ctx.globalAlpha = (1 - kf * 0.68) * 0.12 * promFade * cycle;
+          ctx.drawImage(spVeil, px - pr, py - pr, pr * 2, pr * 2);
+        }
+      }
+
+      // B) Braided Hair-Thin Turbulent Magnetic Plasma Filaments (optically-thin additive strands — ZERO thick cartoon lines!)
+      ctx.globalAlpha = 1;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const segs = 12;
+      const hotCol = isBlue ? '240, 250, 255' : '255, 250, 228';
+      const midCol = isBlue
+        ? `${Math.min(255, cr + 35)}, ${Math.min(255, cg + 45)}, 255`
+        : `255, ${Math.min(240, Math.round(cg * 0.72 + 34))}, ${Math.min(180, Math.round(cb * 0.28 + 16))}`;
+      const coolCol = isBlue
+        ? `88, 162, 255`
+        : `255, ${Math.min(140, Math.round(cg * 0.30 + 14))}, ${Math.min(70, Math.round(cb * 0.12 + 8))}`;
+
+      for (let s = 0; s < reg.strands.length; s++) {
+        const st = reg.strands[s];
+        const y1 = -halfSpan + r * st.footShift1;
+        const y2 = halfSpan + r * st.footShift2;
+        const sh = hPeak * st.heightMult;
+        const sl = leanY + hPeak * st.leanShift;
+        const strandAlpha = (0.14 + 0.18 * st.heatBias) * promFade * (0.7 + 0.3 * cycle);
+
+        const grad = ctx.createLinearGradient(rBase, 0, rBase + sh * (st.isOpenTip ? 1.48 : 1.08), sl);
+        grad.addColorStop(0, `rgba(${hotCol}, ${(strandAlpha * 1.35).toFixed(3)})`);
+        grad.addColorStop(0.36, `rgba(${midCol}, ${(strandAlpha * 1.10).toFixed(3)})`);
+        grad.addColorStop(0.76, `rgba(${coolCol}, ${(strandAlpha * (st.isOpenTip ? 0.45 : 0.78)).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${coolCol}, ${(st.isOpenTip ? 0 : strandAlpha * 0.38).toFixed(3)})`);
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = Math.max(0.45, Math.min(2.1, r * 0.0085 * st.thickness));
+        ctx.beginPath();
+
+        if (st.isOpenTip) {
+          // Open eruptive magnetic filament whipping outward and dissolving into space
+          for (let j = 0; j <= segs; j++) {
+            const u = j / segs;
+            const wave = Math.sin(u * st.waveFreq * 1.35 - t * 0.55 + st.wavePhase) * sh * st.waveAmp * (0.4 + u * 1.4);
+            const px = rBase + sh * 1.42 * Math.pow(u, 0.85) + wave * 0.35;
+            const py = y1 * (1 - u * 0.5) + sl * Math.pow(u, 1.15) * 1.35 + wave;
+            if (j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+        } else {
+          // Sheared turbulent magnetic flux arch pinned at both photospheric footpoints
+          for (let j = 0; j <= segs; j++) {
+            const u = j / segs;
+            const arch = Math.sin(u * Math.PI);
+            const turb = Math.sin(u * st.waveFreq * Math.PI + t * 0.42 + st.wavePhase) * sh * st.waveAmp * arch;
+            const turb2 = Math.cos(u * (st.waveFreq + 1.7) * Math.PI - t * 0.31 + st.wavePhase) * sh * st.waveAmp * 0.55 * arch;
+            const px = rBase + sh * Math.pow(arch, 0.92) + turb2;
+            const py = (1 - u) * y1 + u * y2 + sl * arch + turb;
+            if (j === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // C) Delicate Tangential Coronal Rain Streaks drifting back into the chromosphere (NEVER cartoon round balls!)
+      if (r >= 18 && reg.kind !== 'flare') {
+        const rainFade = Math.min(1, (r - 18) / 24) * promFade;
+        for (let d = 0; d < 3; d++) {
+          const dropPhase = ((t * (0.14 + d * 0.035) + reg.cyclePhase + d * 0.37) % 1);
+          const dir = d % 2 === 0 ? -1 : 1;
+          const uCenter = dir < 0 ? (0.48 - dropPhase * 0.44) : (0.52 + dropPhase * 0.44);
+          const uA = Math.max(0.02, uCenter - 0.045);
+          const uB = Math.min(0.98, uCenter + 0.045);
+          const archA = Math.sin(uA * Math.PI), archB = Math.sin(uB * Math.PI);
+          const xA = rBase + hPeak * 0.88 * Math.pow(archA, 0.92);
+          const yA = (1 - uA) * (-halfSpan) + uA * halfSpan + leanY * archA;
+          const xB = rBase + hPeak * 0.88 * Math.pow(archB, 0.92);
+          const yB = (1 - uB) * (-halfSpan) + uB * halfSpan + leanY * archB;
+          const rAlpha = Math.sin(dropPhase * Math.PI) * 0.42 * rainFade;
+          ctx.strokeStyle = `rgba(${hotCol}, ${rAlpha.toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.55, Math.min(1.4, r * 0.008));
+          ctx.beginPath();
+          ctx.moveTo(xA, yA);
+          ctx.lineTo(xB, yB);
+          ctx.stroke();
+        }
+      }
+
+      // D) Incandescent Magnetic Reconnection Footpoints + Sporadic X-Class Flare Kernel
+      const footR = Math.max(2.2, r * (reg.kind === 'flare' ? 0.13 : 0.09));
+      ctx.globalAlpha = 0.42 * promFade;
+      ctx.drawImage(spCore, rBase - footR, -halfSpan - footR, footR * 2, footR * 2);
+      ctx.drawImage(spCore, rBase - footR * 0.85, halfSpan - footR * 0.85, footR * 1.7, footR * 1.7);
+
+      if (reg.kind === 'flare') {
+        const burst = Math.pow(Math.max(0, Math.sin(t * 0.34 + reg.cyclePhase)), 5.0);
+        if (burst > 0.02) {
+          const bR = Math.max(3.5, r * (0.20 + 0.22 * burst));
+          ctx.globalAlpha = (0.30 + 0.45 * burst) * promFade;
+          ctx.drawImage(spCore, rBase - bR, -bR, bR * 2, bR * 2);
+          const hazeR = bR * 2.1;
+          ctx.globalAlpha = 0.22 * burst * promFade;
+          ctx.drawImage(spMid, rBase - hazeR, -hazeR, hazeR * 2, hazeR * 2);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // Photorealistic Living Star (SOHO Volumetric Fibrous Corona + NASA SDO Multi-Filament Prominences + Boiling Photosphere + Feathered Optics)
     function drawCloseStar(star, proj, r, cx, cy, W) {
       const t = state.time;
       const col = star.color || '#ffe8b6';
       const [cr, cg, cb] = hexToRgb(col);
+      const isBlue = cb > cr + 12;
       const tex = getStarTexture(star);
       const chromo = getChromosphereTexture(col);
+      const coronaTex = getStarCoronaTexture(star);
       const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
       const isPulsar = star.id === 'psr-b1919-21' || star.id === 'm1';
       const isHypergiant = ['rigel', 'eta-car', 'r136a1', 'pistol', 'deneb'].includes(star.id);
@@ -6477,34 +6809,52 @@
       ctx.save();
       ctx.translate(proj.x, proj.y);
 
-      // 1) Multi-layer Additive HDR Outer Corona + Specialized Astrophysical Envelopes
+      // 1) Multi-Layer Additive Volumetric Fibrous Corona + Astrophysical Class Envelopes
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // Tight, physically realistic HDR atmospheric corona bloom (never bloats over inner planets)
-      const coronaR = r * (isSupergiant ? 3.2 : isHypergiant ? 3.1 : 2.65);
-      const corona = ctx.createRadialGradient(0, 0, r * 0.80, 0, 0, coronaR);
-      corona.addColorStop(0, `rgba(255, 254, 248, 0.84)`);
-      corona.addColorStop(0.18, `rgba(${Math.min(255, cr + 34)}, ${Math.min(255, cg + 28)}, ${Math.min(255, cb + 20)}, 0.46)`);
-      corona.addColorStop(0.42, `rgba(${cr}, ${cg}, ${cb}, 0.16)`);
-      corona.addColorStop(0.72, `rgba(${cr}, ${cg}, ${cb}, 0.04)`);
+      // Smooth exponential K-corona base scattering halo
+      const coronaR = r * (isSupergiant ? 3.35 : isHypergiant ? 3.2 : 2.85);
+      const corona = ctx.createRadialGradient(0, 0, r * 0.84, 0, 0, coronaR);
+      corona.addColorStop(0, 'rgba(255, 253, 245, 0.72)');
+      corona.addColorStop(0.16, `rgba(${Math.min(255, cr + 32)}, ${Math.min(255, cg + 26)}, ${Math.min(255, cb + 20)}, 0.34)`);
+      corona.addColorStop(0.42, `rgba(${cr}, ${cg}, ${cb}, 0.12)`);
+      corona.addColorStop(0.74, `rgba(${cr}, ${cg}, ${cb}, 0.028)`);
       corona.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
       ctx.fillStyle = corona;
       ctx.beginPath();
       ctx.arc(0, 0, coronaR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Exotic Star Class Signatures (Red Supergiant dust shell / Pulsar lighthouse / Blue Hypergiant UV wind)
+      // Procedural SOHO/Total-Eclipse Volumetric Fibrous Corona (2 counter-drifting gossamer plasma layers — ZERO cartoon petals!)
+      if (r >= 6) {
+        const texR = r / 0.27; // Matches rLimb = 0.27 inside getStarCoronaTexture
+        const breath = 1 + 0.018 * Math.sin(t * 0.42);
+        ctx.save();
+        ctx.rotate(t * 0.0085);
+        ctx.globalAlpha = 0.82;
+        ctx.drawImage(coronaTex, -texR * breath, -texR * breath, texR * 2 * breath, texR * 2 * breath);
+        ctx.restore();
+
+        ctx.save();
+        ctx.rotate(-t * 0.0055 + 1.05);
+        ctx.scale(1.04, -1.03);
+        ctx.globalAlpha = 0.34;
+        ctx.drawImage(coronaTex, -texR, -texR, texR * 2, texR * 2);
+        ctx.restore();
+      }
+
+      // Exotic Star Class Signatures (Red Supergiant asymmetric dust shell / Pulsar synchrotron jet / Blue Hypergiant UV wind)
       if (isSupergiant) {
         for (let p = 0; p < 5; p++) {
-          const pa = (p / 5) * Math.PI * 2 + t * 0.03 + p * 0.7;
-          const dist = r * (0.36 + 0.12 * Math.sin(t * 0.4 + p * 1.9));
-          const pr = r * (1.15 + 0.20 * Math.cos(t * 0.5 + p * 2.1));
+          const pa = (p / 5) * Math.PI * 2 + t * 0.018 + p * 0.85;
+          const dist = r * (0.34 + 0.11 * Math.sin(t * 0.25 + p * 1.9));
+          const pr = r * (1.18 + 0.22 * Math.cos(t * 0.32 + p * 2.1));
           const px = Math.cos(pa) * dist;
           const py = Math.sin(pa) * dist;
           const pg = ctx.createRadialGradient(px, py, r * 0.1, px, py, pr);
-          pg.addColorStop(0, 'rgba(255, 118, 52, 0.22)');
-          pg.addColorStop(0.55, 'rgba(198, 48, 22, 0.09)');
+          pg.addColorStop(0, 'rgba(255, 112, 46, 0.18)');
+          pg.addColorStop(0.55, 'rgba(194, 46, 20, 0.075)');
           pg.addColorStop(1, 'rgba(120, 18, 10, 0)');
           ctx.fillStyle = pg;
           ctx.beginPath();
@@ -6517,127 +6867,64 @@
         const beamL = r * 5.2;
         const beamG = ctx.createLinearGradient(-beamL, 0, beamL, 0);
         beamG.addColorStop(0, 'rgba(90, 215, 255, 0)');
-        beamG.addColorStop(0.32, 'rgba(110, 225, 255, 0.32)');
-        beamG.addColorStop(0.48, 'rgba(225, 250, 255, 0.85)');
-        beamG.addColorStop(0.5, 'rgba(255, 255, 255, 1)');
-        beamG.addColorStop(0.52, 'rgba(225, 250, 255, 0.85)');
-        beamG.addColorStop(0.68, 'rgba(110, 225, 255, 0.32)');
+        beamG.addColorStop(0.32, 'rgba(110, 225, 255, 0.28)');
+        beamG.addColorStop(0.48, 'rgba(225, 250, 255, 0.82)');
+        beamG.addColorStop(0.5, 'rgba(255, 255, 255, 0.96)');
+        beamG.addColorStop(0.52, 'rgba(225, 250, 255, 0.82)');
+        beamG.addColorStop(0.68, 'rgba(110, 225, 255, 0.28)');
         beamG.addColorStop(1, 'rgba(90, 215, 255, 0)');
         ctx.fillStyle = beamG;
         ctx.beginPath();
-        ctx.moveTo(-beamL, -r * 0.72);
+        ctx.moveTo(-beamL, -r * 0.65);
         ctx.lineTo(0, 0);
-        ctx.lineTo(beamL, -r * 0.72);
-        ctx.lineTo(beamL, r * 0.72);
+        ctx.lineTo(beamL, -r * 0.65);
+        ctx.lineTo(beamL, r * 0.65);
         ctx.lineTo(0, 0);
-        ctx.lineTo(-beamL, r * 0.72);
+        ctx.lineTo(-beamL, r * 0.65);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
 
         ctx.save();
         ctx.rotate(-0.35);
-        ctx.strokeStyle = 'rgba(125, 220, 255, 0.32)';
-        ctx.lineWidth = Math.max(1.5, r * 0.11);
+        ctx.strokeStyle = 'rgba(125, 220, 255, 0.26)';
+        ctx.lineWidth = Math.max(1.2, r * 0.09);
         ctx.beginPath();
         ctx.ellipse(0, 0, r * 2.1, r * 0.55, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       } else if (isHypergiant) {
-        const uv = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 2.35);
-        uv.addColorStop(0, 'rgba(180, 232, 255, 0.36)');
-        uv.addColorStop(0.45, 'rgba(72, 168, 255, 0.16)');
+        const uv = ctx.createRadialGradient(0, 0, r * 0.95, 0, 0, r * 2.4);
+        uv.addColorStop(0, 'rgba(180, 232, 255, 0.32)');
+        uv.addColorStop(0.45, 'rgba(72, 168, 255, 0.14)');
         uv.addColorStop(1, 'rgba(60, 140, 255, 0)');
         ctx.fillStyle = uv;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 2.35, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 2) Delicate Total-Eclipse Coronal Streamers (10 softly breathing radial wisps)
-      if (r >= 7) {
-        for (let s = 0; s < 10; s++) {
-          const ang = (s / 10) * Math.PI * 2 + t * 0.022 + Math.sin(s * 2.1) * 0.24;
-          const len = r * (1.42 + 0.58 * Math.sin(t * 0.65 + s * 2.3));
-          const wid = r * (0.18 + 0.08 * Math.cos(t * 0.85 + s * 1.4));
-          ctx.save();
-          ctx.rotate(ang);
-          const stGrad = ctx.createLinearGradient(r * 0.88, 0, len, 0);
-          stGrad.addColorStop(0, `rgba(${Math.min(255, cr + 35)}, ${Math.min(255, cg + 30)}, ${Math.min(255, cb + 22)}, 0.26)`);
-          stGrad.addColorStop(0.48, `rgba(${cr}, ${cg}, ${cb}, 0.09)`);
-          stGrad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-          ctx.fillStyle = stGrad;
-          ctx.beginPath();
-          ctx.moveTo(r * 0.9, -wid * 0.5);
-          ctx.quadraticCurveTo(len * 0.54, -wid * 0.16, len, 0);
-          ctx.quadraticCurveTo(len * 0.54, wid * 0.16, r * 0.9, wid * 0.5);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-
-      // 3) Live Animated Solar Wind Particles streaming outward along gentle Parker spirals (visible on close approach)
-      if (r >= 10) {
-        const windFade = Math.min(1, (r - 10) / 18);
-        for (let w = 0; w < 22; w++) {
-          const life = ((t * (0.20 + (w % 5) * 0.04) + w * 0.173) % 1);
-          const baseA = (w * 2.39996) + life * 0.24;
-          const dist = r * (1.03 + Math.pow(life, 1.35) * 1.35);
-          const px = Math.cos(baseA) * dist;
-          const py = Math.sin(baseA) * dist;
-          const alpha = Math.sin(life * Math.PI) * 0.45 * windFade;
-          const psz = Math.max(0.75, (1 - life * 0.55) * Math.min(2.1, r * 0.032));
-          ctx.fillStyle = life < 0.35
-            ? `rgba(255, 252, 240, ${alpha.toFixed(3)})`
-            : `rgba(${Math.min(255, cr + 30)}, ${Math.min(255, cg + 25)}, ${Math.min(255, cb + 20)}, ${(alpha * 0.8).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(px, py, psz, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 4) Erupting Magnetic Solar Prominence Arches + Traveling Plasma Knots (crisp realistic scale)
-      if (r >= 9) {
+      // 2) NASA SDO-Style Localized Multi-Filament Solar Prominences, CME Plumes & X-Class Reconnection Flares
+      if (r >= 9 && !isPulsar) {
         const promFade = Math.min(1, (r - 9) / 14);
-        for (let i = 0; i < 6; i++) {
-          const baseAng = (i / 6) * Math.PI * 2 + t * (0.035 + (i % 2) * 0.02) + i * 0.4;
-          const pulse = 0.70 + 0.30 * Math.sin(t * 1.45 + i * 2.1);
-          const loopH = r * ((isSupergiant ? 0.18 : 0.11) + 0.12 * pulse);
-          const span = 0.11 + (i % 3) * 0.025;
-          const a1 = baseAng - span, a2 = baseAng + span;
-          const x1 = Math.cos(a1) * r * 0.97, y1 = Math.sin(a1) * r * 0.97;
-          const cxL = Math.cos(baseAng) * (r + loopH), cyL = Math.sin(baseAng) * (r + loopH);
-          const x2 = Math.cos(a2) * r * 0.97, y2 = Math.sin(a2) * r * 0.97;
+        const regions = getStarProminences(star);
+        const spCore = isBlue
+          ? getSoftSprite('prom-core-b', 'rgba(255,255,255,0.95)', 'rgba(190,235,255,0.42)', 'rgba(90,175,255,0)')
+          : getSoftSprite('prom-core-w', 'rgba(255,254,242,0.95)', 'rgba(255,212,132,0.42)', 'rgba(255,120,40,0)');
+        const spMid = isBlue
+          ? getSoftSprite('prom-mid-b', 'rgba(165,222,255,0.82)', 'rgba(90,170,255,0.34)', 'rgba(60,120,255,0)')
+          : getSoftSprite(`prom-mid-${col}`, `rgba(255,${Math.min(235, Math.round(cg * 0.72 + 34))},${Math.min(170, Math.round(cb * 0.28 + 16))},0.82)`, `rgba(255,${Math.round(cg * 0.42 + 18)},24,0.34)`, 'rgba(220,48,12,0)');
+        const spVeil = isBlue
+          ? getSoftSprite('prom-veil-b', 'rgba(92,165,255,0.68)', 'rgba(64,122,245,0.25)', 'rgba(40,80,210,0)')
+          : getSoftSprite('prom-veil-w', 'rgba(255,78,24,0.66)', 'rgba(218,36,12,0.26)', 'rgba(140,14,6,0)');
 
-          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${((0.24 + 0.18 * pulse) * promFade).toFixed(3)})`;
-          ctx.lineWidth = Math.max(1.4, r * 0.065);
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.quadraticCurveTo(cxL, cyL, x2, y2);
-          ctx.stroke();
-
-          ctx.strokeStyle = `rgba(255, 248, 230, ${((0.46 + 0.24 * pulse) * promFade).toFixed(3)})`;
-          ctx.lineWidth = Math.max(0.8, r * 0.022);
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.quadraticCurveTo(cxL, cyL, x2, y2);
-          ctx.stroke();
-
-          const u = ((t * (0.38 + (i % 3) * 0.12) + i * 0.31) % 1);
-          const omt = 1 - u;
-          const kx = omt * omt * x1 + 2 * omt * u * cxL + u * u * x2;
-          const ky = omt * omt * y1 + 2 * omt * u * cyL + u * u * y2;
-          ctx.fillStyle = `rgba(255, 255, 245, ${(0.8 * promFade).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(kx, ky, Math.max(0.9, r * 0.028 * Math.sin(u * Math.PI)), 0, Math.PI * 2);
-          ctx.fill();
+        for (let i = 0; i < regions.length; i++) {
+          drawSolarProminence(regions[i], r, t, promFade, cr, cg, cb, isBlue, spCore, spMid, spVeil);
         }
       }
       ctx.restore();
 
-      // 5) Dual-Layer Counter-Drifting Boiling 3D Photosphere Clipped inside Star Sphere!
-      // GPU: ray-cast photosphere with animated granulation, supergranulation, sunspots & physical limb darkening
+      // 3) Dual-Layer Counter-Drifting Boiling 3D Photosphere (GPU CosmicGL ray-cast + feathered 2D fallback, NO hard sticker outline!)
       let photoDone = false;
       if (CosmicGL.ok && state.gpuFx && r >= 10) {
         const cells = isSupergiant ? 3.2 : isHypergiant ? 14 : 42;
@@ -6653,104 +6940,163 @@
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.clip();
 
-        const spinShift = ((t * 0.028) % 1) * (r * 4);
+        const spinShift = ((t * 0.024) % 1) * (r * 4);
         ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
         ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
 
         // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.42;
-        const counterShift = (((-t * 0.019) % 1) + 1) % 1 * (r * 4);
-        const yWave = Math.sin(t * 0.35) * r * 0.06;
+        ctx.globalAlpha = 0.40;
+        const counterShift = (((-t * 0.017) % 1) + 1) % 1 * (r * 4);
+        const yWave = Math.sin(t * 0.30) * r * 0.055;
         ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
         ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
         ctx.restore();
 
-        // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich thermal limb)
-        const limbR = Math.round(cr * 0.36);
+        // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich deep thermal limb)
+        const limbR = Math.round(cr * 0.38);
         const limbG = Math.round(cg * 0.16);
-        const limbB = Math.round(cb * 0.08);
-        const limb = ctx.createRadialGradient(-r * 0.14, -r * 0.14, r * 0.05, 0, 0, r);
-        limb.addColorStop(0, 'rgba(255, 255, 252, 0.50)');
-        limb.addColorStop(0.32, 'rgba(255, 252, 240, 0.16)');
-        limb.addColorStop(0.64, 'rgba(255, 240, 210, 0.00)');
-        limb.addColorStop(0.86, `rgba(${limbR}, ${limbG}, ${limbB}, 0.34)`);
-        limb.addColorStop(1, `rgba(${Math.round(limbR * 0.55)}, ${Math.round(limbG * 0.4)}, ${Math.round(limbB * 0.4)}, 0.70)`);
+        const limbB = Math.round(cb * 0.07);
+        const limb = ctx.createRadialGradient(-r * 0.12, -r * 0.12, r * 0.06, 0, 0, r);
+        limb.addColorStop(0, 'rgba(255, 255, 252, 0.48)');
+        limb.addColorStop(0.32, 'rgba(255, 252, 240, 0.15)');
+        limb.addColorStop(0.62, 'rgba(255, 240, 210, 0.00)');
+        limb.addColorStop(0.86, `rgba(${limbR}, ${limbG}, ${limbB}, 0.36)`);
+        limb.addColorStop(0.97, `rgba(${Math.round(limbR * 0.58)}, ${Math.round(limbG * 0.38)}, ${Math.round(limbB * 0.34)}, 0.64)`);
+        limb.addColorStop(1, `rgba(${Math.min(255, cr + 25)}, ${Math.min(255, Math.round(cg * 0.62 + 20))}, ${Math.min(255, Math.round(cb * 0.38 + 10))}, 0.25)`);
         ctx.fillStyle = limb;
         ctx.fillRect(-r, -r, r * 2, r * 2);
 
-        // Hot inner chromosphere edge rim glow
-        ctx.strokeStyle = `rgba(${Math.min(255, cr + 75)}, ${Math.min(255, cg + 70)}, ${Math.min(255, cb + 60)}, 0.70)`;
-        ctx.lineWidth = Math.max(1.2, r * 0.05);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.985, 0, Math.PI * 2);
-        ctx.stroke();
+        // Soft Feathered Inner Chromospheric Scattering (replaces crisp vector circle outline!)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const innerChromo = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, r);
+        innerChromo.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        innerChromo.addColorStop(0.68, `rgba(${Math.min(255, cr + 45)}, ${Math.min(255, Math.round(cg * 0.78 + 38))}, ${Math.min(255, Math.round(cb * 0.52 + 24))}, 0.16)`);
+        innerChromo.addColorStop(1, `rgba(${Math.min(255, cr + 70)}, ${Math.min(255, cg + 55)}, ${Math.min(255, cb + 35)}, 0.42)`);
+        ctx.fillStyle = innerChromo;
+        ctx.fillRect(-r, -r, r * 2, r * 2);
+        ctx.restore();
         ctx.restore();
       }
 
-      // 6) Foreground Optical Sensor Overlays: Sleek 6-Point Chromatic Spikes + Subtle Anamorphic Glint
+      // 4) Foreground Chromospheric Atmospheric Feather + Photorealistic Cinema / Telescope Optical Glare
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // Delicate chromospheric rim bloom
-      const rimGlow = ctx.createRadialGradient(0, 0, r * 0.92, 0, 0, r * 1.15);
+      // Seamless feathered chromospheric spicule transition (dissolves sphere boundary directly into corona)
+      const rimGlow = ctx.createRadialGradient(0, 0, r * 0.93, 0, 0, r * 1.14);
       rimGlow.addColorStop(0, 'rgba(255, 255, 255, 0)');
-      rimGlow.addColorStop(0.48, `rgba(${Math.min(255, cr + 60)}, ${Math.min(255, cg + 55)}, ${Math.min(255, cb + 45)}, 0.48)`);
+      rimGlow.addColorStop(0.32, isBlue
+        ? 'rgba(205, 238, 255, 0.36)'
+        : `rgba(255, ${Math.min(242, Math.round(cg * 0.82 + 46))}, ${Math.min(210, Math.round(cb * 0.56 + 32))}, 0.38)`);
+      rimGlow.addColorStop(0.62, isBlue
+        ? 'rgba(110, 188, 255, 0.16)'
+        : `rgba(255, ${Math.min(180, Math.round(cg * 0.52 + 24))}, ${Math.min(110, Math.round(cb * 0.26 + 12))}, 0.16)`);
       rimGlow.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
       ctx.fillStyle = rimGlow;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 1.14, 0, Math.PI * 2);
       ctx.fill();
 
-      // Refined 6-Point JWST Optical Diffraction Spikes (crisp needle rays, never obscuring the system)
+      // Foreground HDR Limb-Overexposure Bloom at Active Magnetic Reconnection Sites (genuine SDO camera highlight bleed!)
+      if (r >= 10 && !isPulsar) {
+        const promFadeFg = Math.min(1, (r - 10) / 14);
+        const regionsFg = getStarProminences(star);
+        const spCoreFg = isBlue
+          ? getSoftSprite('prom-core-b', 'rgba(255,255,255,0.95)', 'rgba(190,235,255,0.42)', 'rgba(90,175,255,0)')
+          : getSoftSprite('prom-core-w', 'rgba(255,254,242,0.95)', 'rgba(255,212,132,0.42)', 'rgba(255,120,40,0)');
+        for (let i = 0; i < regionsFg.length; i++) {
+          const reg = regionsFg[i];
+          const ang = reg.baseAng + t * reg.rotSpeed;
+          const isFlare = reg.kind === 'flare';
+          const burst = isFlare ? Math.pow(Math.max(0, Math.sin(t * 0.34 + reg.cyclePhase)), 5.0) : 0.25;
+          const fx = Math.cos(ang) * r * 0.99;
+          const fy = Math.sin(ang) * r * 0.99;
+          const fRad = Math.max(2.5, r * (isFlare ? (0.14 + 0.16 * burst) : 0.095));
+          ctx.globalAlpha = (isFlare ? (0.28 + 0.52 * burst) : 0.22) * promFadeFg;
+          ctx.drawImage(spCoreFg, fx - fRad, fy - fRad, fRad * 2, fRad * 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Optical glare naturally softens when zoomed close onto a resolved blazing stellar disc (so real plasma flares dominate!)
+      const glareFactor = Math.max(0.16, Math.min(1.0, 1.0 - (r - 20) / 135));
+
+      // Ultra-Fine Feathered Telescope Diffraction Rays (multi-pass hairline Gaussian strokes — ZERO sharp diamond polygons!)
+      ctx.lineCap = 'round';
       const spikeAngles = [0, Math.PI / 3, (2 * Math.PI) / 3];
-      spikeAngles.forEach((sa, idx) => {
+      for (let idx = 0; idx < spikeAngles.length; idx++) {
         ctx.save();
-        ctx.rotate(sa);
-        const sLen = idx === 0 ? Math.min(W * 0.24, r * 3.8) : Math.min(W * 0.15, r * 2.5);
-        const thick = Math.max(0.85, r * (idx === 0 ? 0.024 : 0.015));
-        const sGrad = ctx.createLinearGradient(-sLen, 0, sLen, 0);
-        sGrad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        sGrad.addColorStop(0.28, idx === 0 ? 'rgba(110, 205, 255, 0.10)' : `rgba(${cr}, ${cg}, ${cb}, 0.07)`);
-        sGrad.addColorStop(0.45, `rgba(${Math.min(255, cr + 50)}, ${Math.min(255, cg + 45)}, ${Math.min(255, cb + 40)}, 0.44)`);
-        sGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.72)');
-        sGrad.addColorStop(0.55, `rgba(${Math.min(255, cr + 50)}, ${Math.min(255, cg + 45)}, ${Math.min(255, cb + 40)}, 0.44)`);
-        sGrad.addColorStop(0.72, idx === 0 ? 'rgba(255, 205, 130, 0.10)' : `rgba(${cr}, ${cg}, ${cb}, 0.07)`);
-        sGrad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
-        ctx.fillStyle = sGrad;
+        ctx.rotate(spikeAngles[idx]);
+        const sLen = idx === 0 ? Math.min(W * 0.22, r * 3.4) : Math.min(W * 0.13, r * 2.2);
+        const coreW = Math.max(0.6, Math.min(1.6, r * (idx === 0 ? 0.012 : 0.008)));
+        const passes = [
+          { w: coreW * 3.6, a: (idx === 0 ? 0.095 : 0.055) * glareFactor },
+          { w: coreW, a: (idx === 0 ? 0.38 : 0.22) * glareFactor }
+        ];
+        for (let p = 0; p < passes.length; p++) {
+          const pa = passes[p].a;
+          const sGrad = ctx.createLinearGradient(-sLen, 0, sLen, 0);
+          sGrad.addColorStop(0, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+          sGrad.addColorStop(0.24, idx === 0 ? `rgba(118, 205, 255, ${(pa * 0.22).toFixed(3)})` : `rgba(${cr}, ${cg}, ${cb}, ${(pa * 0.18).toFixed(3)})`);
+          sGrad.addColorStop(0.44, `rgba(${Math.min(255, cr + 55)}, ${Math.min(255, cg + 50)}, ${Math.min(255, cb + 45)}, ${(pa * 0.65).toFixed(3)})`);
+          sGrad.addColorStop(0.5, `rgba(255, 255, 255, ${pa.toFixed(3)})`);
+          sGrad.addColorStop(0.56, `rgba(${Math.min(255, cr + 55)}, ${Math.min(255, cg + 50)}, ${Math.min(255, cb + 45)}, ${(pa * 0.65).toFixed(3)})`);
+          sGrad.addColorStop(0.76, idx === 0 ? `rgba(255, 204, 138, ${(pa * 0.22).toFixed(3)})` : `rgba(${cr}, ${cg}, ${cb}, ${(pa * 0.18).toFixed(3)})`);
+          sGrad.addColorStop(1, `rgba(${cr}, ${cg}, ${cb}, 0)`);
+          ctx.strokeStyle = sGrad;
+          ctx.lineWidth = passes[p].w;
+          ctx.beginPath();
+          ctx.moveTo(-sLen, 0);
+          ctx.lineTo(sLen, 0);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // True Feathered Elliptical Anamorphic Lens Streak (smooth bell-curve falloff in BOTH X & Y — ZERO hard rectangle!)
+      const anaW = Math.min(W * 0.25, r * 3.8);
+      const anaH = Math.max(1.8, Math.min(8.5, r * 0.055));
+      if (anaW > 4) {
+        ctx.save();
+        ctx.scale(1, anaH / anaW);
+        const anaGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, anaW);
+        anaGrad.addColorStop(0, `rgba(${Math.min(255, cr + 65)}, ${Math.min(255, cg + 60)}, ${Math.min(255, cb + 55)}, ${(0.14 * glareFactor).toFixed(3)})`);
+        anaGrad.addColorStop(0.35, `rgba(128, 206, 255, ${(0.055 * glareFactor).toFixed(3)})`);
+        anaGrad.addColorStop(0.72, `rgba(98, 178, 255, ${(0.015 * glareFactor).toFixed(3)})`);
+        anaGrad.addColorStop(1, 'rgba(95, 185, 255, 0)');
+        ctx.fillStyle = anaGrad;
         ctx.beginPath();
-        ctx.moveTo(-sLen, 0);
-        ctx.quadraticCurveTo(0, -thick, sLen, 0);
-        ctx.quadraticCurveTo(0, thick, -sLen, 0);
-        ctx.closePath();
+        ctx.arc(0, 0, anaW, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-      });
+      }
 
-      // Subtle restrained anamorphic horizontal glint
-      const anaW = Math.min(W * 0.26, r * 4.2);
-      const anaH = Math.max(1.4, r * 0.055);
-      const anaGrad = ctx.createLinearGradient(-anaW, 0, anaW, 0);
-      anaGrad.addColorStop(0, 'rgba(95, 185, 255, 0)');
-      anaGrad.addColorStop(0.36, 'rgba(115, 205, 255, 0.045)');
-      anaGrad.addColorStop(0.5, `rgba(${Math.min(255, cr + 65)}, ${Math.min(255, cg + 60)}, ${Math.min(255, cb + 55)}, 0.13)`);
-      anaGrad.addColorStop(0.64, 'rgba(115, 205, 255, 0.045)');
-      anaGrad.addColorStop(1, 'rgba(95, 185, 255, 0)');
-      ctx.fillStyle = anaGrad;
-      ctx.fillRect(-anaW, -anaH, anaW * 2, anaH * 2);
-
-      // Subtle Optical Ghost Flare Bokeh Rings (opposite viewport center)
+      // Whisper-Soft Anti-Reflective Coated Optical Bokeh Discs (soft radial gradients — ZERO wireframe circles!)
       const dxC = cx - proj.x, dyC = cy - proj.y;
-      if (Math.hypot(dxC, dyC) > 18) {
-        [0.42, 0.86, 1.38].forEach((k, idx) => {
-          const gr = r * (0.24 + idx * 0.15);
-          ctx.strokeStyle = idx === 1 ? 'rgba(120, 210, 255, 0.15)' : `rgba(${cr}, ${cg}, ${cb}, 0.12)`;
-          ctx.lineWidth = 1.25;
+      const distC = Math.hypot(dxC, dyC);
+      if (distC > 24 && glareFactor > 0.22) {
+        const bokehSpecs = [
+          { k: 0.44, rad: Math.min(26, r * 0.24), rgb: `${cr}, ${cg}, ${cb}`, a: 0.045 },
+          { k: 0.88, rad: Math.min(34, r * 0.34), rgb: '112, 208, 255', a: 0.052 },
+          { k: 1.42, rad: Math.min(42, r * 0.44), rgb: '255, 194, 128', a: 0.036 }
+        ];
+        for (let b = 0; b < bokehSpecs.length; b++) {
+          const bk = bokehSpecs[b];
+          const bx = dxC * bk.k, by = dyC * bk.k;
+          const ba = bk.a * glareFactor;
+          const bg = ctx.createRadialGradient(bx, by, bk.rad * 0.15, bx, by, bk.rad);
+          bg.addColorStop(0, `rgba(${bk.rgb}, ${(ba * 0.35).toFixed(3)})`);
+          bg.addColorStop(0.72, `rgba(${bk.rgb}, ${(ba * 0.85).toFixed(3)})`);
+          bg.addColorStop(0.92, `rgba(${bk.rgb}, ${(ba * 1.15).toFixed(3)})`);
+          bg.addColorStop(1, `rgba(${bk.rgb}, 0)`);
+          ctx.fillStyle = bg;
           ctx.beginPath();
-          ctx.arc(dxC * k, dyC * k, gr, 0, Math.PI * 2);
-          ctx.stroke();
-        });
+          ctx.arc(bx, by, bk.rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
 
