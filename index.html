@@ -3226,10 +3226,13 @@
       },
 
       toggle(forceState) {
-        this.init();
-        if (!this.ctx) return false;
-        if (!this.offline && this.ctx.state === 'suspended') this.ctx.resume();
-        this.enabled = forceState !== undefined ? forceState : !this.enabled;
+        const next = forceState !== undefined ? forceState : !this.enabled;
+        this.enabled = next;
+        if (next) this.init();
+        if (!this.ctx) return this.enabled;
+        if (!this.offline && next && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
         const now = this.ctx.currentTime;
         this.master.gain.cancelScheduledValues(now);
         this.master.gain.setTargetAtTime(this.enabled ? 0.72 : 0.0, now, this.enabled ? 0.8 : 0.25);
@@ -3237,6 +3240,50 @@
         this.starKey = null;
         this.planetKey = null;
         this._cache.clear();
+        return this.enabled;
+      },
+
+      enableDefault() {
+        this.enabled = true;
+        this.init();
+        const activate = () => {
+          if (!this.enabled) return;
+          if (!this.ctx) this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          this.master.gain.cancelScheduledValues(now);
+          this.master.gain.setTargetAtTime(0.72, now, 0.9);
+          this.regime = null;
+          this._cache.clear();
+        };
+        if (this.ctx) {
+          activate();
+          if (!this.offline && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        // Modern browsers pause AudioContext until first gesture: unlock silently on the very first touch/click/key/wheel
+        if (!this.offline && typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
+          const evs = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'click'];
+          const unlock = (e) => {
+            if (!this.enabled) {
+              evs.forEach((ev) => window.removeEventListener(ev, unlock, true));
+              return;
+            }
+            const t = e && e.target;
+            if (t && t.closest && t.closest('#btn-toggle-audio, #btn-zen-audio')) return;
+            if (!this.ctx) this.init();
+            if (!this.ctx) return;
+            activate();
+            const p = this.ctx.state === 'suspended' ? this.ctx.resume() : Promise.resolve();
+            Promise.resolve(p).then(() => {
+              if (this.ctx && this.ctx.state === 'running') {
+                evs.forEach((ev) => window.removeEventListener(ev, unlock, true));
+              }
+            }).catch(() => {});
+          };
+          evs.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+        }
         return this.enabled;
       },
 
@@ -5026,7 +5073,7 @@
       cinemaMode: false,
       zenMode: false,
       gyroEnabled: false,
-      audioEnabled: false,
+      audioEnabled: true,
       showLabels: true,
       showMotion: true,
       showGrid: true,
@@ -9529,6 +9576,8 @@
     document.getElementById('btn-open-inspector').classList.toggle('hidden', state.inspectorOpen);
     updateInspector(state.selectedObj, !state.inspectorOpen);
     updateTopLocation();
+    if (state.audioEnabled) SpaceAudio.enableDefault();
+    syncToggleStyles();
     requestAnimationFrame(render);
   })();
   </script>
