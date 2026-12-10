@@ -347,13 +347,71 @@ async function buildBrightStars() {
   console.log(`  -> Wrote ${outPath}: ${items.length} real bright/nearby stars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
 }
 
+// 5) Real 3D Cosmic Web — 20,000 Spectroscopic Galaxies & Quasars (Local Supercluster -> Laniakea -> Sloan Great Wall -> High-z)
+async function buildGalaxies3D() {
+  console.log('5/5 Fetching SIMBAD 3D Spectroscopic Galaxies & Quasars (Cosmic Web)...');
+  // Stratified by redshift shell so nearby superclusters (Virgo, Coma, Laniakea, Shapley) AND deep cosmic web are densely represented!
+  const qNear = `
+    SELECT TOP 12000 main_id, ra, dec, rvz_redshift, otype
+    FROM basic
+    WHERE otype = 'G' AND rvz_redshift > 0.0006 AND rvz_redshift <= 0.06 AND ra IS NOT NULL AND dec IS NOT NULL
+    ORDER BY nbref DESC
+  `.replace(/\s+/g, ' ').trim();
+  const qMid = `
+    SELECT TOP 6000 main_id, ra, dec, rvz_redshift, otype
+    FROM basic
+    WHERE otype = 'G' AND rvz_redshift > 0.06 AND rvz_redshift <= 0.6 AND ra IS NOT NULL AND dec IS NOT NULL
+    ORDER BY nbref DESC
+  `.replace(/\s+/g, ' ').trim();
+  const qQso = `
+    SELECT TOP 2500 main_id, ra, dec, rvz_redshift, otype
+    FROM basic
+    WHERE otype = 'QSO' AND rvz_redshift > 0.1 AND rvz_redshift <= 7.5 AND ra IS NOT NULL AND dec IS NOT NULL
+    ORDER BY nbref DESC
+  `.replace(/\s+/g, ' ').trim();
+
+  const [rNear, rMid, rQso] = await Promise.all([
+    fetchJson(`https://simbad.harvard.edu/simbad/sim-tap/sync?request=doQuery&lang=adql&format=json&query=${encodeURIComponent(qNear)}`),
+    fetchJson(`https://simbad.harvard.edu/simbad/sim-tap/sync?request=doQuery&lang=adql&format=json&query=${encodeURIComponent(qMid)}`),
+    fetchJson(`https://simbad.harvard.edu/simbad/sim-tap/sync?request=doQuery&lang=adql&format=json&query=${encodeURIComponent(qQso)}`)
+  ]);
+
+  const items = [];
+  const seen = new Set();
+  for (const res of [rNear, rMid, rQso]) {
+    for (const row of res.data || []) {
+      const [rawId, ra, dec, z, otype] = row;
+      if (!rawId || !Number.isFinite(ra) || !Number.isFinite(dec) || !Number.isFinite(z) || z <= 0) continue;
+      const id = String(rawId).replace(/\s+/g, ' ').trim();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const distMly = redshiftToComovingLy(z) / 1e6;
+      if (!Number.isFinite(distMly) || distMly <= 0) continue;
+      // Compact 5-tuple: [id, raDeg, decDeg, distMly, kind(0=G, 1=QSO)]
+      items.push([id, round(ra, 3), round(dec, 3), round(distMly, 1), otype === 'QSO' ? 1 : 0]);
+    }
+  }
+
+  const payload = {
+    source: 'CDS SIMBAD / SDSS / HyperLEDA (3D Spectroscopic Galaxies & Quasars)',
+    updated: new Date().toISOString().slice(0, 10),
+    count: items.length,
+    fields: ['id', 'ra', 'dec', 'distMly', 'isQso'],
+    items
+  };
+  const outPath = path.join(DATA_DIR, 'galaxies-3d.json');
+  fs.writeFileSync(outPath, JSON.stringify(payload));
+  console.log(`  -> Wrote ${outPath}: ${items.length} real 3D galaxies & quasars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+}
+
 async function main() {
   const t0 = Date.now();
   await buildExoplanets();
   await buildOpenNGC();
   await buildExotic();
   await buildBrightStars();
-  console.log(`All real astronomical catalogs built in ${((Date.now() - t0) / 1000).toFixed(1)}s!`);
+  await buildGalaxies3D();
+  console.log(`All 5 real astronomical catalogs built in ${((Date.now() - t0) / 1000).toFixed(1)}s!`);
 }
 
 main().catch((err) => {

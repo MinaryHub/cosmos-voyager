@@ -186,18 +186,57 @@
         </div>
 
         <!-- Right: Single Unified Optical Instrument Capsule -->
-        <div class="pointer-events-auto panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden shrink-0 sm:order-3">
-          <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hidden sm:inline-flex hud-btn">탐사선</button>
-          <button id="btn-toggle-gyro" title="모바일 자이로스코프 창문 시선 연동" class="hud-btn">자이로</button>
-          <button id="btn-toggle-audio" title="천체별 우주 음향 (NASA 소니피케이션)" class="hud-btn">음향</button>
-          <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden md:inline-flex hud-btn">라벨</button>
-          <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden md:inline-flex hud-btn">궤적</button>
-          <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
-          <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
-          <button id="btn-toggle-zen" title="무인 우주 다큐멘터리 자동 비행 모드" class="hud-btn text-[var(--primary)] font-semibold">다큐</button>
-          <button id="btn-toggle-vast" title="지구 궤도에서 관측 가능한 우주의 끝까지, 멈추지 않고 멀어지는 여정 (V)" class="hud-btn text-[var(--primary)] font-semibold">광대함</button>
-          <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hidden sm:inline-flex hud-btn text-[var(--foreground)]">몰입</button>
-          <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--foreground)]">태양</button>
+        <div class="pointer-events-auto relative flex items-center shrink-0 sm:order-3">
+          <div class="panel-glass border rounded-lg flex items-center divide-x divide-[var(--border)]/70 overflow-hidden">
+            <button id="btn-toggle-cockpit" title="탐사선 브리지 HUD 표시" class="hidden sm:inline-flex hud-btn">탐사선</button>
+            <button id="btn-toggle-gyro" title="모바일 자이로스코프 창문 시선 연동" class="hud-btn">자이로</button>
+            <button id="btn-toggle-audio" title="천체별 우주 음향 (NASA 소니피케이션)" class="hud-btn">음향</button>
+            <button id="btn-sky-band" title="실제 망원경 다파장 전천 & 실측 3D 카탈로그 레이어" class="hud-btn text-[var(--primary)]">파장 ▾</button>
+            <button id="btn-toggle-labels" title="천체 이름 표시" class="hidden md:inline-flex hud-btn">라벨</button>
+            <button id="btn-toggle-motion" title="실제 운동 궤적 및 속도 벡터" class="hidden md:inline-flex hud-btn">궤적</button>
+            <button id="btn-toggle-grid" title="좌표 격자" class="hidden lg:inline-flex hud-btn">격자</button>
+            <button id="btn-toggle-web" title="코스믹 웹 필라멘트" class="hidden lg:inline-flex hud-btn">웹</button>
+            <button id="btn-toggle-zen" title="무인 우주 다큐멘터리 자동 비행 모드" class="hud-btn text-[var(--primary)] font-semibold">다큐</button>
+            <button id="btn-toggle-vast" title="지구 궤도에서 관측 가능한 우주의 끝까지, 멈추지 않고 멀어지는 여정 (V)" class="hud-btn text-[var(--primary)] font-semibold">광대함</button>
+            <button id="btn-toggle-cinema" title="UI 숨김 몰입 탐험 모드 (H)" class="hidden sm:inline-flex hud-btn text-[var(--foreground)]">몰입</button>
+            <button id="btn-home" title="태양계로 복귀" class="hud-btn text-[var(--foreground)]">태양</button>
+          </div>
+
+          <!-- Multi-Wavelength All-Sky Telescope Survey & 3D Real Catalog Popover -->
+          <div id="sky-band-menu"
+            class="hidden absolute top-full right-0 mt-1.5 w-[256px] panel-glass visor-brackets border rounded-lg shadow-2xl p-2 space-y-1.5 z-50">
+            <div class="flex items-center justify-between px-1.5 pt-0.5">
+              <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">실제 전천 망원경 파장 (CDS HiPS)</span>
+              <span id="sky-band-status" class="text-[10px] font-mono text-[var(--primary)]"></span>
+            </div>
+            <div class="grid grid-cols-1 gap-1" id="sky-band-options">
+              <button type="button" data-band="sim" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition">
+                <span>시뮬레이션 (기본 HDR)</span><span class="text-[10px] font-mono opacity-80">3D GPU</span>
+              </button>
+              <button type="button" data-band="optical" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition">
+                <span>가시광 전천 (Mellinger)</span><span class="text-[10px] font-mono text-[var(--muted-foreground)]">Optical</span>
+              </button>
+              <button type="button" data-band="ir" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition">
+                <span>적외선 우주 (NASA WISE)</span><span class="text-[10px] font-mono text-[var(--muted-foreground)]">AllWISE</span>
+              </button>
+              <button type="button" data-band="halpha" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition">
+                <span>H-α 전리수소 성간가스</span><span class="text-[10px] font-mono text-[var(--muted-foreground)]">656 nm</span>
+              </button>
+              <button type="button" data-band="gamma" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition">
+                <span>감마선 고에너지 (Fermi)</span><span class="text-[10px] font-mono text-[var(--muted-foreground)]">GeV</span>
+              </button>
+              <button type="button" data-band="cmb" class="sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition">
+                <span>우주배경복사 (ESA Planck)</span><span class="text-[10px] font-mono text-[var(--muted-foreground)]">CMB/HFI</span>
+              </button>
+            </div>
+            <div class="pt-1.5 mt-1 border-t border-[var(--border)]/60">
+              <button id="btn-toggle-real3d" type="button"
+                class="w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--primary)]/15 text-[var(--foreground)] hover:bg-[var(--primary)]/25 transition">
+                <span class="font-medium">실측 3D 별·은하 지도</span>
+                <span id="real3d-state-badge" class="text-[10px] font-mono text-[var(--primary)]">ON · 5.4만</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -296,6 +335,7 @@
           <button data-cat="db-ngc" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">OpenNGC</button>
           <button data-cat="db-exotic" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">펄사·BH DB</button>
           <button data-cat="db-stars" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">실측 항성</button>
+          <button data-cat="db-gal3d" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">3D 은하 지도</button>
         </div>
 
         <!-- Sort & Count Strip -->
@@ -3709,17 +3749,96 @@
         uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
         uniform vec2 uC; uniform float uFocal; uniform float uH; uniform float uPx;
         uniform float uWarp; uniform float uTime;
+        uniform sampler2D uSurveyTex; uniform float uSurveyAmt;
         void main() {
           vec2 p = gl_FragCoord.xy / uPx;
           float sx = p.x, sy = uH - p.y;
           vec3 d = normalize(uF + ((sx - uC.x) / uFocal) * uR - ((sy - uC.y) / uFocal) * uU);
           vec3 col = skyRadiance(d);
+          // Real Multi-Wavelength All-Sky Telescope Survey (CDS HiPS2FITS CAR ICRS: East-Left, North-Top)
+          if (uSurveyAmt > 0.005) {
+            float raRad = atan(d.z, d.x);
+            float decRad = asin(clamp(d.y, -1.0, 1.0));
+            vec2 suv = vec2(fract(0.5 - raRad / 6.283185307), clamp(0.5 - decRad / 3.141592654, 0.002, 0.998));
+            vec3 sc = pow(max(texture2D(uSurveyTex, suv).rgb, 0.0), vec3(2.2)) * 1.18;
+            col = mix(col, sc, uSurveyAmt);
+          }
           // Relativistic warp: forward sky blueshifts & brightens, periphery dims & reddens
           float fwd = clamp(dot(d, uF), 0.0, 1.0);
           col *= mix(vec3(1.0), mix(vec3(1.25, 0.55, 0.40), vec3(0.85, 1.25, 1.65), pow(fwd, 6.0)), uWarp) * (1.0 - 0.55 * uWarp);
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
           col += (hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * (2.2 / 255.0);
           gl_FragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // GPU Real-Catalog 3D Point-Cloud Shader (54,000+ Real Stars, Exoplanet Systems, Pulsars, NGC & 3D Cosmic Web Galaxies)
+      const REALCAT_VS = PREC + `
+        attribute vec3 aPos; attribute vec3 aCol; attribute vec2 aMeta;
+        uniform vec3 uLook; uniform float uCamDist;
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx;
+        uniform float uAmt; uniform float uScaleGain; uniform float uMaxPt;
+        varying vec3 vCol; varying float vKind; varying float vAlpha;
+        void main() {
+          vec3 rel = aPos - uLook;
+          vec3 v = rel + uF * uCamDist;
+          float cz = dot(v, uF);
+          if (cz <= uCamDist * 0.015) {
+            gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0;
+            vCol = vec3(0.0); vKind = 0.0; vAlpha = 0.0; return;
+          }
+          float inv = uFocal / cz;
+          float sx = uC.x + dot(v, uR) * inv;
+          float sy = uC.y - dot(v, uU) * inv;
+          if (sx < -40.0 || sx > uView.x + 40.0 || sy < -40.0 || sy > uView.y + 40.0) {
+            gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0;
+            vCol = vec3(0.0); vKind = 0.0; vAlpha = 0.0; return;
+          }
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
+          float distRatio = uCamDist / max(cz, 1e-6);
+          float sz = aMeta.x * pow(clamp(distRatio, 0.08, 6.0), 0.38) * uScaleGain;
+          sz = clamp(sz, 1.25, uMaxPt / max(uPx, 0.5));
+          gl_PointSize = sz * uPx;
+          vCol = aCol;
+          vKind = aMeta.y;
+          // Depth-aware atmospheric brightness so nearby real clusters & cosmic web filaments pop in 3D!
+          float depthBoost = clamp(0.45 + 0.65 * pow(distRatio, 0.35), 0.25, 1.35);
+          vAlpha = uAmt * depthBoost;
+        }
+      `;
+      const REALCAT_FS = PREC + `
+        varying vec3 vCol; varying float vKind; varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.004) discard;
+          vec2 q = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(q, q);
+          if (r2 > 1.0) discard;
+          float r = sqrt(r2);
+          vec3 c;
+          if (vKind > 1.5 && vKind < 2.5) {
+            // Kind 2: Real 3D Galaxy — luminous bulge core + feathered galactic disk halo
+            float core = exp(-r2 * 11.0);
+            float disk = exp(-r * 3.1) * 0.52;
+            c = vCol * (core * 0.85 + disk) + vec3(1.0, 0.96, 0.90) * core * 0.35;
+          } else if (vKind > 0.5 && vKind < 1.5) {
+            // Kind 1: NASA Exoplanet Host Star — crisp Airy pinpoint + delicate golden orbital halo ring
+            float core = exp(-r2 * 18.0);
+            float halo = exp(-r * 4.2) * 0.32;
+            float ring = exp(-pow((r - 0.64) / 0.13, 2.0)) * 0.28;
+            c = vCol * (core + halo) + vec3(1.0, 0.82, 0.48) * ring + vec3(1.0) * core * core * 0.45;
+          } else if (vKind > 2.5) {
+            // Kind 3: Pulsar / Quasar / Nebula — vivid ionized glow
+            float core = exp(-r2 * 14.0);
+            float mist = exp(-r * 2.8) * 0.58;
+            c = vCol * (core + mist) + vec3(1.0) * core * 0.45;
+          } else {
+            // Kind 0: Real Hipparcos / Gaia Star — crisp optical Moffat/Airy PSF
+            float core = exp(-r2 * 16.0);
+            float halo = exp(-r * 4.4) * 0.28;
+            c = vCol * (core + halo) + vec3(1.0) * core * core * 0.42;
+          }
+          gl_FragColor = vec4(c * vAlpha, 0.0);
         }
       `;
 
@@ -4373,7 +4492,89 @@
       const progNebTex = makeProgram(QUAD_VS, NEBTEX_FS, ['aPos']);
       const progBody = makeProgram(QUAD_VS, BODY_FS, ['aPos']);
       const progVol = makeProgram(VOL_VS, STAR_FS, ['aIdx']);
+      const progRealCat = makeProgram(REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
       if (!progBake || !progSky || !progStar || !progGal) return api;
+
+      // Multi-Wavelength Real All-Sky Telescope Survey Texture (TEXTURE1, CDS HiPS2FITS CAR ICRS)
+      const surveyTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, surveyTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      const SURVEY_SPECS = {
+        optical: { hips: 'CDS/P/Mellinger/color', label: '가시광' },
+        ir:      { hips: 'CDS/P/allWISE/color', label: '적외선' },
+        halpha:  { hips: 'CDS/P/Finkbeiner', label: 'H-α' },
+        gamma:   { hips: 'CDS/P/Fermi/color', label: '감마선' },
+        cmb:     { hips: 'CDS/P/PLANCK/R2/HFI/color', label: 'CMB' }
+      };
+      const surveyCache = new Map();
+      let surveyBand = 'sim';
+      let surveyAmt = 0;
+      let surveyTarget = 0;
+
+      api.setSkySurvey = function (band, onStatus) {
+        surveyBand = band || 'sim';
+        if (surveyBand === 'sim' || !SURVEY_SPECS[surveyBand]) {
+          surveyTarget = 0;
+          if (onStatus) onStatus('3D HDR');
+          return;
+        }
+        const spec = SURVEY_SPECS[surveyBand];
+        const uploadImg = (img) => {
+          if (surveyBand !== band) return;
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, surveyTex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          surveyTarget = 1;
+          if (onStatus) onStatus(spec.label + ' OK');
+        };
+        if (surveyCache.has(band)) {
+          uploadImg(surveyCache.get(band));
+          return;
+        }
+        if (onStatus) onStatus('수신 중...');
+        const w = (LOW_END || SOFTWARE_GL) ? 1024 : 2048;
+        const h = w >> 1;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          surveyCache.set(band, img);
+          uploadImg(img);
+        };
+        img.onerror = () => {
+          if (surveyBand === band) surveyTarget = 0;
+          if (onStatus) onStatus('오프라인');
+        };
+        img.src = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=${encodeURIComponent(spec.hips)}&width=${w}&height=${h}&projection=CAR&coordsys=icrs&ra=0&dec=0&fov=360&format=jpg`;
+      };
+
+      // Dual-Scale Real-Catalog GPU VBOs (Galactic in ly + Extragalactic in Mly -> zero Float32 jitter!)
+      const realGalacticBuf = gl.createBuffer();
+      const realExtragalBuf = gl.createBuffer();
+      let realGalacticCount = 0;
+      let realExtragalCount = 0;
+      api.uploadRealCatalog = function (galArr, galCount, extArr, extCount) {
+        if (galArr && galCount > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, realGalacticBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, galArr, gl.STATIC_DRAW);
+          realGalacticCount = galCount;
+        }
+        if (extArr && extCount > 0) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, realExtragalBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, extArr, gl.STATIC_DRAW);
+          realExtragalCount = extCount;
+        }
+      };
 
       const quadBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
@@ -4605,9 +4806,17 @@
         gl.viewport(0, 0, wDev, hDev);
         gl.disable(gl.BLEND);
 
-        // 1) Panoramic diffuse sky
+        // Smoothly crossfade real multi-wavelength telescope survey (CDS HiPS)
+        surveyAmt += (surveyTarget - surveyAmt) * 0.14;
+        if (Math.abs(surveyTarget - surveyAmt) < 0.003) surveyAmt = surveyTarget;
+
+        // 1) Panoramic diffuse sky (+ optional Real Multi-Wavelength All-Sky Telescope Survey)
         gl.useProgram(progSky.p);
         setSkyUniforms(progSky);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, surveyTex);
+        gl.uniform1i(progSky.u('uSurveyTex'), 1);
+        gl.uniform1f(progSky.u('uSurveyAmt'), surveyAmt);
         const b = o.basis;
         gl.uniform3f(progSky.u('uF'), b.fx, b.fy, b.fz);
         gl.uniform3f(progSky.u('uR'), b.rx, b.ry, b.rz);
@@ -4624,7 +4833,10 @@
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
 
-        if (sky.deepAmt > 0.01) {
+        // Soften procedural background points when viewing a real telescope all-sky survey
+        const procDim = 1.0 - surveyAmt * 0.72;
+
+        if (sky.deepAmt * procDim > 0.01) {
           gl.useProgram(progGal.p);
           gl.uniform3f(progGal.u('uF'), b.fx, b.fy, b.fz);
           gl.uniform3f(progGal.u('uR'), b.rx, b.ry, b.rz);
@@ -4633,7 +4845,7 @@
           gl.uniform2f(progGal.u('uView'), o.W, o.H);
           gl.uniform1f(progGal.u('uFocal'), o.focal);
           gl.uniform1f(progGal.u('uPx'), px);
-          gl.uniform1f(progGal.u('uAmt'), sky.deepAmt);
+          gl.uniform1f(progGal.u('uAmt'), sky.deepAmt * procDim);
           gl.bindBuffer(gl.ARRAY_BUFFER, galBuf);
           gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
           gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
@@ -4641,7 +4853,7 @@
           gl.drawArrays(gl.POINTS, 0, GAL_COUNT);
         }
 
-        if (sky.starAmt > 0.01) {
+        if (sky.starAmt * procDim > 0.01) {
           gl.useProgram(progStar.p);
           gl.uniform3f(progStar.u('uF'), b.fx, b.fy, b.fz);
           gl.uniform3f(progStar.u('uR'), b.rx, b.ry, b.rz);
@@ -4654,7 +4866,7 @@
           gl.uniform1f(progStar.u('uFocal'), o.focal);
           gl.uniform1f(progStar.u('uPx'), px);
           gl.uniform1f(progStar.u('uTime'), o.time);
-          gl.uniform1f(progStar.u('uAmt'), sky.starAmt);
+          gl.uniform1f(progStar.u('uAmt'), sky.starAmt * procDim);
           gl.uniform1f(progStar.u('uMaxPt'), Math.min(POINT_MAX, 128));
           gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
           gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -4662,6 +4874,42 @@
           gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
           gl.disableVertexAttribArray(3);
           gl.drawArrays(gl.POINTS, 0, STAR_COUNT);
+        }
+
+        // 2B) GPU Real-Catalog 3D Map (54,000+ Real Stars, NASA Exoplanets, Pulsars, OpenNGC & Spectroscopic 3D Galaxies!)
+        if (progRealCat && state.showReal3D && o.camDist && o.warp < 0.35) {
+          const warpKeep = 1 - smooth(0.05, 0.35, o.warp);
+          const drawRealLayer = (buf, count, unitScale, amt, sizeGain) => {
+            if (count <= 0 || amt <= 0.01) return;
+            gl.useProgram(progRealCat.p);
+            const u = (n) => progRealCat.u(n);
+            gl.uniform3f(u('uLook'), o.look.x * unitScale, o.look.y * unitScale, o.look.z * unitScale);
+            gl.uniform1f(u('uCamDist'), o.camDist * unitScale);
+            gl.uniform3f(u('uF'), b.fx, b.fy, b.fz);
+            gl.uniform3f(u('uR'), b.rx, b.ry, b.rz);
+            gl.uniform3f(u('uU'), b.ux, b.uy, b.uz);
+            gl.uniform2f(u('uC'), o.cx, o.cy);
+            gl.uniform2f(u('uView'), o.W, o.H);
+            gl.uniform1f(u('uFocal'), o.focal);
+            gl.uniform1f(u('uPx'), px);
+            gl.uniform1f(u('uAmt'), amt * warpKeep);
+            gl.uniform1f(u('uScaleGain'), sizeGain);
+            gl.uniform1f(u('uMaxPt'), Math.min(POINT_MAX, 36));
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+            gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+            gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+            gl.disableVertexAttribArray(3);
+            gl.drawArrays(gl.POINTS, 0, count);
+          };
+
+          // Galactic real catalog (ly units): visible from solar neighborhood (~0.1 ly) across full Milky Way (~500 kly)
+          const galAmt = smooth(-1.3, 0.4, o.logScale) * (1 - smooth(4.9, 5.9, o.logScale)) * 0.92;
+          drawRealLayer(realGalacticBuf, realGalacticCount, 1.0, galAmt, 1.05);
+
+          // Extragalactic 3D Cosmic Web (Mly units): visible from Local Group (~1 Mly) across Observable Universe (~35 Gly!)
+          const extAmt = smooth(5.3, 6.4, o.logScale) * 0.95;
+          drawRealLayer(realExtragalBuf, realExtragalCount, 1e-6, extAmt, 1.15);
         }
 
         // Infinite 3D star volume (inside a galaxy, from interstellar to galactic scales)
@@ -5103,6 +5351,8 @@
       zenMode: false,
       gyroEnabled: false,
       audioEnabled: true,
+      showReal3D: true,
+      skyBand: 'sim',
       showLabels: true,
       showMotion: true,
       showGrid: true,
@@ -8646,19 +8896,24 @@
       ngcItems: [],    // [id, label, type, raDeg, decDeg, distLy, mag, majArcmin, morph]
       exoticItems: [], // [id, kind, raDeg, decDeg, distLy, sp]
       starItems: [],   // [id, raDeg, decDeg, distLy, magV, sp, pmra, pmdec]
+      gal3dItems: [],  // [id, raDeg, decDeg, distMly, isQso]
+      galPickPos: null,
+      galPickRefs: [],
+      extPickPos: null,
+      extPickRefs: [],
       planetCount: 0,
       totalCount: 0,
       pageSize: 100,
-      shownCounts: { 'db-exo': 100, 'db-ngc': 100, 'db-exotic': 100, 'db-stars': 100 },
+      shownCounts: { 'db-exo': 100, 'db-ngc': 100, 'db-exotic': 100, 'db-stars': 100, 'db-gal3d': 100 },
 
       async init() {
         if (this.loaded || this.loading) return;
         if (typeof location !== 'undefined' && location.protocol === 'file:') return;
         this.loading = true;
         try {
-          const urls = ['/data/exoplanets.json', '/data/openngc.json', '/data/exotic.json', '/data/bright-stars.json'];
+          const urls = ['/data/exoplanets.json', '/data/openngc.json', '/data/exotic.json', '/data/bright-stars.json', '/data/galaxies-3d.json'];
           const results = await Promise.allSettled(urls.map(u => fetch(u).then(r => r.ok ? r.json() : null)));
-          const [exo, ngc, exotic, stars] = results.map(r => r.status === 'fulfilled' ? r.value : null);
+          const [exo, ngc, exotic, stars, gal3d] = results.map(r => r.status === 'fulfilled' ? r.value : null);
           if (exo && Array.isArray(exo.items)) {
             this.exoHosts = exo.items;
             this.planetCount = exo.planetCount || 0;
@@ -8666,11 +8921,156 @@
           if (ngc && Array.isArray(ngc.items)) this.ngcItems = ngc.items;
           if (exotic && Array.isArray(exotic.items)) this.exoticItems = exotic.items;
           if (stars && Array.isArray(stars.items)) this.starItems = stars.items;
-          this.totalCount = this.exoHosts.length + this.ngcItems.length + this.exoticItems.length + this.starItems.length;
+          if (gal3d && Array.isArray(gal3d.items)) this.gal3dItems = gal3d.items;
+          this.totalCount = this.exoHosts.length + this.ngcItems.length + this.exoticItems.length + this.starItems.length + this.gal3dItems.length;
           this.loaded = this.totalCount > 0;
-          if (this.loaded) renderCatalogList();
+          if (this.loaded) {
+            this.buildGPUBuffers();
+            const badge = document.getElementById('real3d-state-badge');
+            if (badge) badge.textContent = `${state.showReal3D ? 'ON' : 'OFF'} · ${(this.totalCount / 10000).toFixed(1)}만`;
+            renderCatalogList();
+          }
         } catch (_) {}
         this.loading = false;
+      },
+
+      buildGPUBuffers() {
+        // Pack Galactic real objects (ly units) and Extragalactic real galaxies/quasars (Mly units) into GPU VBOs + pick indices!
+        const galN = this.starItems.length + this.exoHosts.length + this.exoticItems.length + 3000;
+        const galArr = new Float32Array(galN * 8);
+        const galPick = new Float32Array(galN * 3);
+        const galRefs = [];
+        let gi = 0;
+
+        const pushGal = (raDeg, decDeg, distLy, hexCol, sz, kind, db, row) => {
+          if (gi >= galN || !Number.isFinite(raDeg) || !Number.isFinite(decDeg) || !Number.isFinite(distLy)) return;
+          const p = radecToXYZ(raDeg / 15, decDeg, distLy);
+          const [r, g, b] = hexToRgb(hexCol);
+          const o = gi * 8;
+          galArr[o] = p.x; galArr[o + 1] = p.y; galArr[o + 2] = p.z;
+          galArr[o + 3] = r / 255; galArr[o + 4] = g / 255; galArr[o + 5] = b / 255;
+          galArr[o + 6] = sz; galArr[o + 7] = kind;
+          const po = gi * 3;
+          galPick[po] = p.x; galPick[po + 1] = p.y; galPick[po + 2] = p.z;
+          galRefs.push({ db, row });
+          gi++;
+        };
+
+        for (let i = 0; i < this.starItems.length; i++) {
+          const s = this.starItems[i];
+          const sz = s[4] !== null ? Math.max(1.8, Math.min(7.5, 6.2 - s[4] * 0.55)) : 2.3;
+          pushGal(s[1], s[2], s[3] || 150, specColorFromText(s[5], null), sz, 0, 'star', s);
+        }
+        for (let i = 0; i < this.exoHosts.length; i++) {
+          const h = this.exoHosts[i];
+          pushGal(h[1], h[2], h[3] || 320, specColorFromText(h[4], h[5]), 3.8 + Math.min(2.5, h[8].length * 0.45), 1, 'exo', h);
+        }
+        for (let i = 0; i < this.exoticItems.length; i++) {
+          const x = this.exoticItems[i];
+          pushGal(x[2], x[3], x[4] || 8500, x[1] === 'BH' ? '#ffae66' : '#8ee8ff', x[1] === 'BH' ? 4.2 : 3.0, 3, 'exotic', x);
+        }
+
+        const extN = this.ngcItems.length + this.gal3dItems.length;
+        const extArr = new Float32Array(extN * 8);
+        const extPick = new Float32Array(extN * 3);
+        const extRefs = [];
+        let ei = 0;
+
+        const pushExt = (raDeg, decDeg, distMly, hexCol, sz, kind, db, row) => {
+          if (ei >= extN || !Number.isFinite(raDeg) || !Number.isFinite(decDeg) || !Number.isFinite(distMly)) return;
+          const p = radecToXYZ(raDeg / 15, decDeg, distMly); // units = Mly!
+          const [r, g, b] = hexToRgb(hexCol);
+          const o = ei * 8;
+          extArr[o] = p.x; extArr[o + 1] = p.y; extArr[o + 2] = p.z;
+          extArr[o + 3] = r / 255; extArr[o + 4] = g / 255; extArr[o + 5] = b / 255;
+          extArr[o + 6] = sz; extArr[o + 7] = kind;
+          const po = ei * 3;
+          extPick[po] = p.x; extPick[po + 1] = p.y; extPick[po + 2] = p.z;
+          extRefs.push({ db, row });
+          ei++;
+        };
+
+        for (let i = 0; i < this.ngcItems.length; i++) {
+          const n = this.ngcItems[i];
+          const isGal = ['G', 'GPair', 'GTrpl', 'GGroup'].includes(n[2]);
+          if (isGal) {
+            const sz = n[6] !== null ? Math.max(2.6, Math.min(8.5, 9.5 - n[6] * 0.42)) : 3.2;
+            const col = /^E/i.test(n[8] || '') ? '#ffd8a8' : '#a8c8ff';
+            pushExt(n[3], n[4], (n[5] || 4e7) / 1e6, col, sz, 2, 'ngc', n);
+          } else {
+            const col = n[2] === 'PN' ? '#8de4ff' : (n[2] === 'GCl' || n[2] === 'OCl' ? '#ffe6b8' : '#ff92b4');
+            pushGal(n[3], n[4], n[5] || 4000, col, 4.4, 3, 'ngc', n);
+          }
+        }
+        for (let i = 0; i < this.gal3dItems.length; i++) {
+          const g = this.gal3dItems[i];
+          const isQso = g[4] === 1;
+          const distMly = g[3];
+          const col = isQso ? '#9ed4ff' : (distMly < 180 ? '#ffe4ba' : distMly < 750 ? '#c4d8ff' : '#d8b8ff');
+          const sz = isQso ? 3.8 : (distMly < 250 ? 3.4 : 2.7);
+          pushExt(g[1], g[2], distMly, col, sz, isQso ? 3 : 2, 'gal3d', g);
+        }
+
+        this.galPickPos = galPick.subarray(0, gi * 3);
+        this.galPickRefs = galRefs;
+        this.extPickPos = extPick.subarray(0, ei * 3);
+        this.extPickRefs = extRefs;
+
+        if (CosmicGL.ok && CosmicGL.uploadRealCatalog) {
+          CosmicGL.uploadRealCatalog(galArr.subarray(0, gi * 8), gi, extArr.subarray(0, ei * 8), ei);
+        }
+      },
+
+      pickOnScreen(mx, my) {
+        if (!this.loaded || !state.showReal3D) return null;
+        const ls = state.logScale;
+        const useExt = ls >= 5.35;
+        if (!useExt && ls < -1.2) return null;
+        const pos = useExt ? this.extPickPos : this.galPickPos;
+        const refs = useExt ? this.extPickRefs : this.galPickRefs;
+        if (!pos || !refs.length) return null;
+
+        const unitScale = useExt ? 1e-6 : 1.0;
+        const viewRadius = Math.pow(10, ls);
+        const camDist = viewRadius * 2.25 * unitScale;
+        const basis = getCameraBasis(state.yaw, state.pitch);
+        const lookX = (state.anchor.x + state.freeOffset.x) * unitScale;
+        const lookY = (state.anchor.y + state.freeOffset.y) * unitScale;
+        const lookZ = (state.anchor.z + state.freeOffset.z) * unitScale;
+        const cx = state.width * 0.5, cy = state.height * 0.5;
+        const focal = Math.min(state.width, state.height) * 0.78;
+        const maxR = window.innerWidth < 640 ? 22 : 15;
+        const maxR2 = maxR * maxR;
+        const minCz = camDist * 0.015;
+
+        let bestIdx = -1;
+        let bestScore = Infinity;
+        const n = refs.length;
+        for (let i = 0; i < n; i++) {
+          const o = i * 3;
+          const vx = (pos[o] - lookX) + basis.fx * camDist;
+          const vy = (pos[o + 1] - lookY) + basis.fy * camDist;
+          const vz = (pos[o + 2] - lookZ) + basis.fz * camDist;
+          const cz = vx * basis.fx + vy * basis.fy + vz * basis.fz;
+          if (cz <= minCz) continue;
+          const inv = focal / cz;
+          const sx = cx + (vx * basis.rx + vy * basis.ry + vz * basis.rz) * inv;
+          const dx = sx - mx;
+          if (dx > maxR || dx < -maxR) continue;
+          const sy = cy - (vx * basis.ux + vy * basis.uy + vz * basis.uz) * inv;
+          const dy = sy - my;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= maxR2) {
+            // Prefer closer pixel match + nearer in depth
+            const score = d2 + Math.log10(Math.max(1e-3, cz / camDist + 1)) * 12;
+            if (score < bestScore) {
+              bestScore = score;
+              bestIdx = i;
+            }
+          }
+        }
+        if (bestIdx < 0) return null;
+        return this.materialize(refs[bestIdx]);
       },
 
       search(rawQuery, limit = 10) {
@@ -8767,6 +9167,25 @@
               sub: `SIMBAD/Gaia 항성${s[5] ? ' · ' + s[5] : ''}${s[4] !== null ? ' · V=' + s[4] : ''}`,
               dist: s[3] || 150,
               color: specColorFromText(s[5], null)
+            });
+          }
+        }
+
+        // 5) Search 20,500 Spectroscopic 3D Galaxies & Quasars
+        for (let i = 0; i < this.gal3dItems.length && hits.length < limit; i++) {
+          const g = this.gal3dItems[i];
+          const idL = g[0].toLowerCase();
+          if (idL.includes(q) || idL.replace(/\s+/g, '').includes(qNoSpace)) {
+            const key = 'gal3d:' + g[0];
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push({
+              db: 'gal3d',
+              row: g,
+              title: g[0],
+              sub: g[4] === 1 ? 'SIMBAD 3D 퀘이사 (QSO)' : 'SIMBAD/SDSS 분광 3D 은하',
+              dist: (g[3] || 100) * 1e6,
+              color: g[4] === 1 ? '#9ed4ff' : '#c4d8ff'
             });
           }
         }
@@ -8909,6 +9328,30 @@
             source: '실측 DB · CDS SIMBAD / Gaia',
             sourceUrl: `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(stId)}`,
             desc: `CDS SIMBAD·Hipparcos·Gaia 실측 항성 ${stId}${sp ? ' (분광형 ' + sp + ')' : ''}. 시차 기반 실측 거리 약 ${formatDistance(distLy || 120)}${magV !== null ? ', 겉보기등급 ' + magV : ''}.`
+          });
+        }
+
+        if (hit.db === 'gal3d') {
+          const [gId, raDeg, decDeg, distMly, isQso] = hit.row;
+          const id = 'gal3d-' + gId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          if (CATALOG_MAP.has(id)) return CATALOG_MAP.get(id);
+          const distLy = Math.max(1e6, (distMly || 100) * 1e6);
+          return addCatalogItem({
+            id,
+            code: gId,
+            kr: gId,
+            en: isQso ? 'Spectroscopic Quasar (QSO)' : '3D Spectroscopic Galaxy',
+            cat: isQso ? 'bh' : 'galaxy',
+            ra: raDeg / 15,
+            dec: decDeg,
+            dist: distLy,
+            type: isQso ? '초원거리 퀘이사 (QSO)' : '분광 적색편이 실측 은하',
+            morph: isQso ? 'QSO' : 'S',
+            sizeText: `실측 공변거리 ${formatDistance(distLy)}`,
+            radiusLy: isQso ? 2500 : 52000,
+            source: '실측 DB · CDS SIMBAD / SDSS 3D Map',
+            sourceUrl: `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(gId)}`,
+            desc: `분광 적색편이 기반 3차원 우주 거대구조 실측 천체 ${gId}. 지구로부터 공변거리 약 ${formatDistance(distLy)} 지점에 위치합니다.`
           });
         }
         return null;
@@ -9074,6 +9517,7 @@
         else if (cat === 'db-ngc') { rows = RealUniverseDB.ngcItems.slice(); dbKey = 'ngc'; label = `OpenNGC ${rows.length.toLocaleString()}개 천체`; }
         else if (cat === 'db-exotic') { rows = RealUniverseDB.exoticItems.slice(); dbKey = 'exotic'; label = `SIMBAD 펄사·BH ${rows.length.toLocaleString()}개`; }
         else if (cat === 'db-stars') { rows = RealUniverseDB.starItems.slice(); dbKey = 'star'; label = `SIMBAD 실측 항성 ${rows.length.toLocaleString()}개`; }
+        else if (cat === 'db-gal3d') { rows = RealUniverseDB.gal3dItems.slice(); dbKey = 'gal3d'; label = `3D 분광 은하·퀘이사 ${rows.length.toLocaleString()}개`; }
 
         const distIdx = dbKey === 'ngc' ? 5 : dbKey === 'exotic' ? 4 : 3;
         if (state.sortBy === 'distance') rows.sort((a, b) => (a[distIdx] || 1e12) - (b[distIdx] || 1e12));
@@ -9089,12 +9533,14 @@
           const sub = dbKey === 'exo' ? `외계행성 ${r[8].length}개 · ${r[4] || (r[5] ? r[5] + 'K' : '항성계')}`
             : dbKey === 'ngc' ? `${r[2]}${r[8] ? ' ' + r[8] : ''}${r[6] !== null ? ' · V=' + r[6] : ''}`
             : dbKey === 'exotic' ? (r[1] === 'BH' ? '블랙홀 후보/X선원' : '중성자별 펄사')
+            : dbKey === 'gal3d' ? (r[4] === 1 ? '초원거리 퀘이사 (QSO)' : '분광 적색편이 3D 은하')
             : `${r[5] || '항성'}${r[4] !== null ? ' · V=' + r[4] : ''}`;
           const col = dbKey === 'exo' ? specColorFromText(r[4], r[5])
             : dbKey === 'ngc' ? (r[2].startsWith('G') && r[2] !== 'GCl' ? '#b8d2ff' : '#ff92b4')
             : dbKey === 'exotic' ? (r[1] === 'BH' ? '#ffae66' : '#9ee8ff')
+            : dbKey === 'gal3d' ? (r[4] === 1 ? '#9ed4ff' : '#c4d8ff')
             : specColorFromText(r[5], null);
-          const distVal = r[distIdx] || 1000;
+          const distVal = dbKey === 'gal3d' ? ((r[3] || 100) * 1e6) : (r[distIdx] || 1000);
 
           const rowBtn = document.createElement('button');
           rowBtn.type = 'button';
@@ -9956,6 +10402,53 @@
       syncToggleStyles();
       if (state.audioEnabled) SpaceAudio.playSelect(440);
     });
+
+    // Multi-Wavelength All-Sky Telescope Survey (CDS HiPS) & 54k Real 3D Map Popover
+    const btnSkyBand = document.getElementById('btn-sky-band');
+    const skyBandMenu = document.getElementById('sky-band-menu');
+    const skyBandStatus = document.getElementById('sky-band-status');
+    const bandShortNames = { sim: '파장 ▾', optical: '가시광 ▾', ir: '적외선 ▾', halpha: 'H-α ▾', gamma: '감마선 ▾', cmb: 'CMB ▾' };
+
+    btnSkyBand.addEventListener('click', (e) => {
+      e.stopPropagation();
+      skyBandMenu.classList.toggle('hidden');
+    });
+    document.querySelectorAll('.sky-band-opt').forEach((opt) => {
+      opt.addEventListener('click', () => {
+        const band = opt.dataset.band || 'sim';
+        state.skyBand = band;
+        btnSkyBand.textContent = bandShortNames[band] || '파장 ▾';
+        document.querySelectorAll('.sky-band-opt').forEach((b) => {
+          const act = b.dataset.band === band;
+          b.className = act
+            ? 'sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition'
+            : 'sky-band-opt w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition';
+        });
+        if (CosmicGL.ok && CosmicGL.setSkySurvey) {
+          CosmicGL.setSkySurvey(band, (st) => {
+            if (skyBandStatus) skyBandStatus.textContent = st;
+          });
+        } else if (skyBandStatus) {
+          skyBandStatus.textContent = 'WebGL 필요';
+        }
+        SpaceAudio.playSelect(band === 'sim' ? 440 : 560);
+      });
+    });
+    document.getElementById('btn-toggle-real3d').addEventListener('click', () => {
+      state.showReal3D = !state.showReal3D;
+      const badge = document.getElementById('real3d-state-badge');
+      const cntTxt = RealUniverseDB.totalCount > 0 ? `${(RealUniverseDB.totalCount / 10000).toFixed(1)}만` : '5.4만';
+      if (badge) badge.textContent = `${state.showReal3D ? 'ON' : 'OFF'} · ${cntTxt}`;
+      const btn = document.getElementById('btn-toggle-real3d');
+      btn.className = state.showReal3D
+        ? 'w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--primary)]/15 text-[var(--foreground)] hover:bg-[var(--primary)]/25 transition'
+        : 'w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--foreground)]/[0.04] text-[var(--muted-foreground)] hover:bg-[var(--foreground)]/[0.08] transition';
+    });
+    document.addEventListener('click', (e) => {
+      if (!skyBandMenu.classList.contains('hidden') && !skyBandMenu.contains(e.target) && !btnSkyBand.contains(e.target)) {
+        skyBandMenu.classList.add('hidden');
+      }
+    });
     document.getElementById('btn-toggle-zen').addEventListener('click', () => ZenDocumentary.start());
     document.getElementById('btn-zen-next').addEventListener('click', () => ZenDocumentary.go(ZenDocumentary.idx + 1));
     document.getElementById('btn-zen-exit').addEventListener('click', () => ZenDocumentary.stop());
@@ -10078,7 +10571,7 @@
       return best;
     }
 
-    function findHitObject(x, y) {
+    function findHitObject(x, y, allowReal3D = false) {
       // 1) Check direct object/galaxy disk hit circles (nearest center wins)
       let best = null, bestD = Infinity;
       for (let i = state.screenHits.length - 1; i >= 0; i--) {
@@ -10097,6 +10590,11 @@
         if (x >= lh.x1 && x <= lh.x2 && y >= lh.y1 && y <= lh.y2) {
           return lh.obj;
         }
+      }
+
+      // 3) Check 54,000+ GPU-rendered real catalog stars, exoplanet systems, OpenNGC & 3D spectroscopic galaxies on click!
+      if (allowReal3D && state.showReal3D && RealUniverseDB.loaded) {
+        return RealUniverseDB.pickOnScreen(x, y);
       }
       return null;
     }
@@ -10156,7 +10654,7 @@
         state.lastPointer = { x: e.clientX, y: e.clientY };
       } else {
         const pHit = findHitPlanet(e.clientX, e.clientY);
-        const hit = pHit ? null : findHitObject(e.clientX, e.clientY);
+        const hit = pHit ? null : findHitObject(e.clientX, e.clientY, false);
         state.hoveredObj = hit;
         canvas.style.cursor = (pHit || hit) ? 'pointer' : 'grab';
       }
@@ -10171,7 +10669,7 @@
         if (pHit) {
           enterPlanetOrbit(pHit.star, pHit.planet, pHit.index);
         } else {
-          const hit = findHitObject(e.clientX, e.clientY);
+          const hit = findHitObject(e.clientX, e.clientY, true);
           if (hit) {
             const alreadySelected = state.selectedObj && state.selectedObj.id === hit.id;
             const isDifferentFocus = !state.focusedObj || state.focusedObj.id !== hit.id;
@@ -10196,7 +10694,7 @@
     canvas.addEventListener('dblclick', (e) => {
       const pHit = findHitPlanet(e.clientX, e.clientY);
       if (pHit) { enterPlanetOrbit(pHit.star, pHit.planet, pHit.index); return; }
-      const hit = findHitObject(e.clientX, e.clientY);
+      const hit = findHitObject(e.clientX, e.clientY, true);
       if (hit) warpToObject(hit);
     });
 
