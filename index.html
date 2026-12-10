@@ -208,7 +208,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
           </svg>
           <input id="search-input" type="text" autocomplete="off"
-            placeholder="별·은하 빠른 선택 · 검색 (M31, 시리우스...)"
+            placeholder="전 우주 실측 검색 (Kepler-186f, NGC 1300, 할리 혜성...)"
             class="w-full bg-transparent text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/80 outline-none" />
           <button id="btn-clear-search" class="hidden text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-1.5 py-0.5" aria-label="검색 지우기">✕</button>
         </div>
@@ -292,6 +292,10 @@
           <button data-cat="bh" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">블랙홀·퀘이사</button>
           <button data-cat="nebula" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">성운·성단</button>
           <button data-cat="deep" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:text-[var(--foreground)]">초은하단·심우주</button>
+          <button data-cat="db-exo" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">실측 외계행성</button>
+          <button data-cat="db-ngc" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">OpenNGC</button>
+          <button data-cat="db-exotic" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">펄사·BH DB</button>
+          <button data-cat="db-stars" class="cat-btn px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-medium whitespace-nowrap text-[var(--primary)]/90 hover:text-[var(--foreground)] border border-[var(--primary)]/30">실측 항성</button>
         </div>
 
         <!-- Sort & Count Strip -->
@@ -345,7 +349,7 @@
       <!-- Tab 3: Flight History & Universal Resolver Hint -->
       <div id="tab-history" class="hidden flex-1 flex flex-col min-h-0">
         <div class="p-3 border-b border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">
-          상단 검색창에 <span class="font-mono text-[var(--foreground)]">NGC 7331</span>, <span class="font-mono text-[var(--foreground)]">HIP 87937</span>, <span class="font-mono text-[var(--foreground)]">HD 209458</span>, <span class="font-mono text-[var(--foreground)]">Kepler-22</span>, <span class="font-mono text-[var(--foreground)]">Abell 370</span> 등 임의의 공식 카탈로그 코드를 입력하면 즉시 좌표가 계산되어 워프할 수 있습니다.
+          <span class="text-[var(--primary)] font-medium">전 우주 실측 아카이브 연동</span> — NASA 외계행성(6,476+) · OpenNGC(12,096+) · SIMBAD(1,800만+) · NED · JPL 소천체(140만+). 검색창에 <span class="font-mono text-[var(--foreground)]">Kepler-186f</span>, <span class="font-mono text-[var(--foreground)]">NGC 1300</span>, <span class="font-mono text-[var(--foreground)]">TON 618</span>, <span class="font-mono text-[var(--foreground)]">할리 혜성</span>, <span class="font-mono text-[var(--foreground)]">세레스</span> 등을 입력해 즉시 워프하세요.
         </div>
         <div id="history-list" class="flex-1 overflow-y-auto cosmos-scroll divide-y divide-[var(--border)]/60"></div>
       </div>
@@ -497,6 +501,31 @@
             </div>
             <div id="star-planet-pills" class="flex flex-wrap gap-1"></div>
           </div>
+        </div>
+
+        <!-- Real Telescope Observation Photo (CDS Aladin HiPS2FITS: DSS2 Optical / 2MASS Infrared) -->
+        <div id="insp-photo-section" class="hidden space-y-1.5 pt-1 border-t border-[var(--border)]/40">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">실제 망원경 촬영 영상</span>
+            <div class="flex items-center gap-1 text-[10px]">
+              <button id="btn-photo-opt" type="button" class="px-1.5 py-0.5 rounded bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition">가시광 DSS2</button>
+              <button id="btn-photo-ir" type="button" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">적외선 2MASS</button>
+            </div>
+          </div>
+          <div class="relative rounded-md overflow-hidden border border-[var(--border)]/60 bg-black/50 aspect-[16/9]">
+            <img id="insp-photo" alt="실제 망원경 천체 관측 사진" loading="lazy" decoding="async"
+              class="w-full h-full object-cover opacity-0 transition-opacity duration-300" />
+            <div id="insp-photo-loading" class="absolute inset-0 flex items-center justify-center text-[10px] font-mono text-[var(--muted-foreground)]">
+              망원경 아카이브 수신 중...
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Provenance & Official Archive Link -->
+        <div id="insp-source-bar" class="hidden flex items-center justify-between gap-2 text-[10px] pt-0.5">
+          <span id="insp-source-badge" class="px-1.5 py-0.5 rounded bg-[var(--foreground)]/[0.06] border border-[var(--border)]/60 text-[var(--primary)] font-mono truncate"></span>
+          <a id="insp-source-link" href="#" target="_blank" rel="noopener noreferrer"
+            class="hidden text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline underline-offset-2 shrink-0">원본 DB ↗</a>
         </div>
 
         <!-- Description -->
@@ -8495,6 +8524,9 @@
       btnInterior.classList.toggle('hidden', obj.cat !== 'galaxy');
       btnSystem.classList.toggle('hidden', obj.cat !== 'star' && obj.id !== 'cygx1');
 
+      // Real Telescope Observation Cutout (CDS Aladin HiPS2FITS) & Scientific Data Provenance
+      updateInspectorPhotoAndSource(obj);
+
       if (!state.inspectorOpen && !keepClosed) {
         state.inspectorOpen = true;
         document.getElementById('inspector-card').classList.remove('hidden');
@@ -8502,21 +8534,621 @@
       }
     }
 
+    // =========================================================================
+    // 11B. REAL UNIVERSE DATABASE (35,339+ Official Objects) & LIVE ARCHIVE BRIDGE
+    // =========================================================================
+    let currentPhotoBand = 'optical';
+    let currentPhotoObj = null;
+
+    function buildTelescopePhotos(obj) {
+      if (!obj || ['sol', 'milky-way', 'laniakea', 'cmb'].includes(obj.id)) return null;
+      if (obj.photos && obj.photos.optical) return obj.photos;
+      if (!Number.isFinite(obj.ra) || !Number.isFinite(obj.dec)) return null;
+      const raDeg = obj.ra * 15;
+      const decDeg = obj.dec;
+      let fov = 0.16;
+      if (obj.cat === 'galaxy') fov = obj.majArcmin ? Math.min(2.4, Math.max(0.08, (obj.majArcmin / 60) * 2.2)) : (obj.dist < 5e6 ? 1.8 : 0.25);
+      else if (obj.cat === 'nebula') fov = obj.majArcmin ? Math.min(2.8, Math.max(0.12, (obj.majArcmin / 60) * 2.1)) : 0.48;
+      else if (obj.cat === 'bh') fov = 0.08;
+      else if (obj.cat === 'deep') fov = 0.32;
+      const base = 'https://alasky.cds.unistra.fr/hips-image-services/hips2fits';
+      const params = `ra=${raDeg.toFixed(5)}&dec=${decDeg.toFixed(5)}&fov=${fov.toFixed(4)}&width=420&height=240&format=jpg`;
+      return {
+        optical: `${base}?hips=CDS%2FP%2FDSS2%2Fcolor&${params}`,
+        infrared: `${base}?hips=CDS%2FP%2F2MASS%2Fcolor&${params}`
+      };
+    }
+
+    function updateInspectorPhotoAndSource(obj) {
+      currentPhotoObj = obj;
+      const photoSec = document.getElementById('insp-photo-section');
+      const imgEl = document.getElementById('insp-photo');
+      const loadEl = document.getElementById('insp-photo-loading');
+      const optBtn = document.getElementById('btn-photo-opt');
+      const irBtn = document.getElementById('btn-photo-ir');
+      const srcBar = document.getElementById('insp-source-bar');
+      const srcBadge = document.getElementById('insp-source-badge');
+      const srcLink = document.getElementById('insp-source-link');
+
+      const photos = buildTelescopePhotos(obj);
+      if (photos && photoSec && imgEl) {
+        const url = currentPhotoBand === 'infrared' ? photos.infrared : photos.optical;
+        photoSec.classList.remove('hidden');
+        imgEl.classList.remove('opacity-100');
+        imgEl.classList.add('opacity-0');
+        if (loadEl) loadEl.classList.remove('hidden');
+        if (optBtn && irBtn) {
+          optBtn.className = currentPhotoBand === 'optical'
+            ? 'px-1.5 py-0.5 rounded bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition'
+            : 'px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition';
+          irBtn.className = currentPhotoBand === 'infrared'
+            ? 'px-1.5 py-0.5 rounded bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition'
+            : 'px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition';
+        }
+        imgEl.onload = () => {
+          imgEl.classList.remove('opacity-0');
+          imgEl.classList.add('opacity-100');
+          if (loadEl) loadEl.classList.add('hidden');
+        };
+        imgEl.onerror = () => {
+          photoSec.classList.add('hidden');
+        };
+        imgEl.src = url;
+      } else if (photoSec) {
+        photoSec.classList.add('hidden');
+      }
+
+      if (srcBar && srcBadge) {
+        const srcText = obj.source || (obj.dynamic ? '결정론적 카탈로그 보간' : '실측 기준 카탈로그 (NASA · ESA · CDS)');
+        srcBadge.textContent = srcText;
+        srcBar.classList.remove('hidden');
+        if (srcLink) {
+          if (obj.sourceUrl) {
+            srcLink.href = obj.sourceUrl;
+            srcLink.classList.remove('hidden');
+          } else if (obj.code && obj.id !== 'sol') {
+            srcLink.href = `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(obj.code.split('/')[0].trim())}`;
+            srcLink.classList.remove('hidden');
+          } else {
+            srcLink.classList.add('hidden');
+          }
+        }
+      }
+    }
+
+    document.getElementById('btn-photo-opt').addEventListener('click', () => {
+      currentPhotoBand = 'optical';
+      if (currentPhotoObj) updateInspectorPhotoAndSource(currentPhotoObj);
+    });
+    document.getElementById('btn-photo-ir').addEventListener('click', () => {
+      currentPhotoBand = 'infrared';
+      if (currentPhotoObj) updateInspectorPhotoAndSource(currentPhotoObj);
+    });
+
+    function specColorFromText(sp, teff) {
+      if (Number.isFinite(teff)) {
+        if (teff >= 25000) return '#9bc4ff';
+        if (teff >= 10000) return '#bdd7ff';
+        if (teff >= 7500) return '#e5eeff';
+        if (teff >= 6000) return '#fff7e6';
+        if (teff >= 5200) return '#ffe8b6';
+        if (teff >= 3900) return '#ffc285';
+        return '#ff8a54';
+      }
+      const ch = String(sp || '').trim().toUpperCase().charAt(0);
+      return ({ O: '#96c2ff', B: '#b8d6ff', A: '#e4eeff', F: '#fff6e4', G: '#ffe8b6', K: '#ffc285', M: '#ff8a54', D: '#d8ecff' })[ch] || '#ffe8b6';
+    }
+
+    const RealUniverseDB = {
+      loaded: false,
+      loading: false,
+      exoHosts: [],    // [host, raDeg, decDeg, distLy, sp, teff, radSol, massSol, planets[]]
+      ngcItems: [],    // [id, label, type, raDeg, decDeg, distLy, mag, majArcmin, morph]
+      exoticItems: [], // [id, kind, raDeg, decDeg, distLy, sp]
+      starItems: [],   // [id, raDeg, decDeg, distLy, magV, sp, pmra, pmdec]
+      planetCount: 0,
+      totalCount: 0,
+      pageSize: 100,
+      shownCounts: { 'db-exo': 100, 'db-ngc': 100, 'db-exotic': 100, 'db-stars': 100 },
+
+      async init() {
+        if (this.loaded || this.loading) return;
+        if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+        this.loading = true;
+        try {
+          const urls = ['/data/exoplanets.json', '/data/openngc.json', '/data/exotic.json', '/data/bright-stars.json'];
+          const results = await Promise.allSettled(urls.map(u => fetch(u).then(r => r.ok ? r.json() : null)));
+          const [exo, ngc, exotic, stars] = results.map(r => r.status === 'fulfilled' ? r.value : null);
+          if (exo && Array.isArray(exo.items)) {
+            this.exoHosts = exo.items;
+            this.planetCount = exo.planetCount || 0;
+          }
+          if (ngc && Array.isArray(ngc.items)) this.ngcItems = ngc.items;
+          if (exotic && Array.isArray(exotic.items)) this.exoticItems = exotic.items;
+          if (stars && Array.isArray(stars.items)) this.starItems = stars.items;
+          this.totalCount = this.exoHosts.length + this.ngcItems.length + this.exoticItems.length + this.starItems.length;
+          this.loaded = this.totalCount > 0;
+          if (this.loaded) renderCatalogList();
+        } catch (_) {}
+        this.loading = false;
+      },
+
+      search(rawQuery, limit = 10) {
+        if (!this.loaded) return [];
+        const q = rawQuery.trim().toLowerCase();
+        const qNoSpace = q.replace(/\s+/g, '');
+        if (q.length < 2) return [];
+        const hits = [];
+        const seen = new Set();
+
+        // 1) Search NASA Exoplanet hosts & individual exoplanet names (6,476 planets!)
+        for (let i = 0; i < this.exoHosts.length && hits.length < limit; i++) {
+          const h = this.exoHosts[i];
+          const hostL = h[0].toLowerCase();
+          let matchedPlanet = null;
+          let match = hostL.includes(q) || hostL.replace(/\s+/g, '').includes(qNoSpace);
+          if (!match) {
+            const pls = h[8];
+            for (let p = 0; p < pls.length; p++) {
+              const plL = pls[p][0].toLowerCase();
+              if (plL.includes(q) || plL.replace(/\s+/g, '').includes(qNoSpace)) {
+                match = true;
+                matchedPlanet = pls[p][0];
+                break;
+              }
+            }
+          }
+          if (match) {
+            const key = 'exo:' + h[0];
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push({
+              db: 'exo',
+              row: h,
+              title: matchedPlanet ? `${matchedPlanet} (${h[0]})` : h[0],
+              sub: `NASA 외계행성 ${h[8].length}개 · ${h[4] || (h[5] ? h[5] + 'K' : '항성계')}`,
+              dist: h[3] || 320,
+              color: specColorFromText(h[4], h[5])
+            });
+          }
+        }
+
+        // 2) Search OpenNGC (12,096 NGC/IC/Messier galaxies, nebulae, clusters)
+        for (let i = 0; i < this.ngcItems.length && hits.length < limit; i++) {
+          const n = this.ngcItems[i];
+          const idL = n[0].toLowerCase();
+          const lblL = (n[1] || '').toLowerCase();
+          if (idL.includes(q) || idL.replace(/\s+/g, '').includes(qNoSpace) || (lblL && (lblL.includes(q) || lblL.replace(/\s+/g, '').includes(qNoSpace)))) {
+            const key = 'ngc:' + n[0];
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push({
+              db: 'ngc',
+              row: n,
+              title: n[1] ? `${n[0]} (${n[1]})` : n[0],
+              sub: `OpenNGC · ${n[2]}${n[8] ? ' ' + n[8] : ''}${n[6] !== null ? ' · V=' + n[6] : ''}`,
+              dist: n[5] || 40000,
+              color: n[2].startsWith('G') && n[2] !== 'GCl' ? '#b8d2ff' : (n[2] === 'PN' ? '#8de4ff' : '#ff92b4')
+            });
+          }
+        }
+
+        // 3) Search SIMBAD Pulsars & Black Holes (5,696)
+        for (let i = 0; i < this.exoticItems.length && hits.length < limit; i++) {
+          const x = this.exoticItems[i];
+          const idL = x[0].toLowerCase();
+          if (idL.includes(q) || idL.replace(/\s+/g, '').includes(qNoSpace)) {
+            const key = 'exotic:' + x[0];
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push({
+              db: 'exotic',
+              row: x,
+              title: x[0],
+              sub: `SIMBAD 실측 · ${x[1] === 'BH' ? '블랙홀 후보/X선 쌍성' : '중성자별 펄사'}`,
+              dist: x[4] || 8500,
+              color: x[1] === 'BH' ? '#ffae66' : '#9ee8ff'
+            });
+          }
+        }
+
+        // 4) Search SIMBAD Naked-Eye & Nearby Real Stars (11,071)
+        for (let i = 0; i < this.starItems.length && hits.length < limit; i++) {
+          const s = this.starItems[i];
+          const idL = s[0].toLowerCase();
+          if (idL.includes(q) || idL.replace(/\s+/g, '').includes(qNoSpace)) {
+            const key = 'star:' + s[0];
+            if (seen.has(key)) continue;
+            seen.add(key);
+            hits.push({
+              db: 'star',
+              row: s,
+              title: s[0],
+              sub: `SIMBAD/Gaia 항성${s[5] ? ' · ' + s[5] : ''}${s[4] !== null ? ' · V=' + s[4] : ''}`,
+              dist: s[3] || 150,
+              color: specColorFromText(s[5], null)
+            });
+          }
+        }
+
+        return hits;
+      },
+
+      materialize(hit) {
+        if (!hit || !hit.row) return null;
+        if (hit.db === 'exo') {
+          const [host, raDeg, decDeg, distLy, sp, teff, radSol, massSol, rawPls] = hit.row;
+          const id = 'exo-' + host.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          if (CATALOG_MAP.has(id)) return CATALOG_MAP.get(id);
+          const planets = rawPls.map((p, idx) => {
+            const [plName, periodYr, smaAU, radE, massE, eqT, ecc, discYr] = p;
+            const rVal = Number.isFinite(radE) ? radE : 2.0;
+            const hab = eqT !== null && eqT >= 185 && eqT <= 320 && rVal <= 2.6;
+            const pCol = hab ? '#5ca9e6' : (eqT !== null && eqT > 900 ? '#e67848' : rVal > 6 ? '#d9b589' : rVal > 2.4 ? '#7ea8d8' : '#b8a898');
+            return {
+              name: plName,
+              r: Number((0.46 + idx * 0.44).toFixed(2)),
+              size: Number(Math.max(2.1, Math.min(6.4, 2.0 + Math.log2(Math.max(1, rVal)) * 1.15)).toFixed(1)),
+              color: pCol,
+              periodYr: periodYr || Number((0.15 + idx * 0.4).toFixed(3)),
+              ecc: Number.isFinite(ecc) ? Math.min(0.75, Math.max(0, ecc)) : 0.03,
+              incDeg: Number((0.6 + (idx % 4) * 0.5).toFixed(1)),
+              phase: Number(((idx * 2.13) % (Math.PI * 2)).toFixed(2)),
+              hab,
+              ring: rVal > 8.5
+            };
+          });
+          const tempK = teff || 5500;
+          const rad = radSol || 1.0;
+          const mass = massSol || 1.0;
+          const lum = Math.max(1e-5, rad * rad * Math.pow(tempK / 5778, 4));
+          const absMag = 4.83 - 2.5 * Math.log10(lum);
+          const magV = absMag + 5 * Math.log10(Math.max(0.1, (distLy || 320) / 3.26156)) - 5;
+          REAL_STAR_ASTROPHYSICS[id] = {
+            tempK, mass, rad, lum, magV, absMag,
+            age: '관측 외계행성 모항성',
+            con: 'NASA 외계행성계',
+            stage: sp ? `${sp} 항성` : `${tempK}K 항성`
+          };
+          const specCh = (sp || '').trim().charAt(0).toUpperCase() || (tempK > 7500 ? 'A' : tempK > 6000 ? 'F' : tempK > 5200 ? 'G' : tempK > 3800 ? 'K' : 'M');
+          return addCatalogItem({
+            id,
+            code: host,
+            kr: host,
+            en: `${host} (${planets.length} Exoplanet${planets.length > 1 ? 's' : ''})`,
+            cat: 'star',
+            ra: raDeg / 15,
+            dec: decDeg,
+            dist: Math.max(1, distLy || 320),
+            type: `${sp || specCh + '형'} · 외계행성 ${planets.length}개`,
+            spec: specCh,
+            sizeText: `${rad.toFixed(2)} R☉`,
+            radiusLy: rad * 7.36e-8,
+            planets,
+            source: '실측 DB · NASA Exoplanet Archive',
+            sourceUrl: `https://exoplanetarchive.ipac.caltech.edu/overview/${encodeURIComponent(host)}`,
+            desc: `NASA 외계행성 아카이브 실측 항성계. 확인된 외계행성 ${planets.length}개(${planets.map(p => p.name).join(', ')})가 실제 케플러 공전 주기로 공전하고 있습니다.`
+          });
+        }
+
+        if (hit.db === 'ngc') {
+          const [ngcId, label, otype, raDeg, decDeg, distLy, mag, majArcmin, hubble] = hit.row;
+          const id = 'ngc-' + ngcId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          if (CATALOG_MAP.has(id)) return CATALOG_MAP.get(id);
+          const isGal = ['G', 'GPair', 'GTrpl', 'GGroup'].includes(otype);
+          const isCluster = otype === 'GCl' || otype === 'OCl';
+          const morph = isGal ? (/^E/i.test(hubble) ? 'E' : /^I/i.test(hubble) ? 'IRR' : /^SB/i.test(hubble) ? 'SB' : 'S')
+            : isCluster ? 'CLUSTER' : (otype === 'PN' ? 'PN' : otype === 'SNR' ? 'SNR' : 'HII');
+          const typeMap = { G: '외부 은하', GPair: '쌍은하', GTrpl: '삼중은하', GGroup: '은하군', PN: '행성상 성운', HII: '전리수소 발광성운', EmN: '발광성운', RfN: '반사성운', Neb: '성운', SNR: '초신성 잔해', DrkN: '암흑성운', 'Cl+N': '성단·성운 복합체', GCl: '구상성단', OCl: '산개성단' };
+          return addCatalogItem({
+            id,
+            code: ngcId,
+            kr: label ? `${ngcId} (${label})` : ngcId,
+            en: label || ngcId,
+            cat: isGal ? 'galaxy' : 'nebula',
+            ra: raDeg / 15,
+            dec: decDeg,
+            dist: Math.max(100, distLy || (isGal ? 4e7 : 4000)),
+            type: `${typeMap[otype] || otype}${hubble ? ' · ' + hubble : ''}`,
+            morph,
+            majArcmin,
+            sizeText: majArcmin ? `시직경 ${majArcmin}'${mag !== null ? ' · V=' + mag : ''}` : (mag !== null ? `겉보기등급 ${mag}` : 'OpenNGC 실측'),
+            radiusLy: isGal ? 52000 : (isCluster ? 45 : 22),
+            source: '실측 DB · OpenNGC (NGC/IC/Messier)',
+            sourceUrl: `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(ngcId)}`,
+            desc: `OpenNGC 공식 딥스카이 카탈로그 실측 천체 ${ngcId}${label ? ' (' + label + ')' : ''}. 분류: ${typeMap[otype] || otype}${hubble ? ' (' + hubble + ')' : ''}${mag !== null ? ', 겉보기등급 ' + mag : ''}.`
+          });
+        }
+
+        if (hit.db === 'exotic') {
+          const [exId, kind, raDeg, decDeg, distLy, sp] = hit.row;
+          const id = 'exo-obj-' + exId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          if (CATALOG_MAP.has(id)) return CATALOG_MAP.get(id);
+          const isBH = kind === 'BH';
+          return addCatalogItem({
+            id,
+            code: exId,
+            kr: exId,
+            en: isBH ? 'Black Hole / X-ray Binary' : 'Neutron Star Pulsar',
+            cat: isBH ? 'bh' : 'star',
+            ra: raDeg / 15,
+            dec: decDeg,
+            dist: Math.max(100, distLy || 8500),
+            type: isBH ? '블랙홀 후보 / X선 쌍성' : '중성자별 펄사 (PSR)',
+            spec: isBH ? 'BH' : 'PSR',
+            morph: isBH ? 'BH' : 'PSR',
+            sizeText: isBH ? '강착원반 X선원' : '직경 ~20 km (중성자별)',
+            radiusLy: isBH ? 0.0004 : 1e-10,
+            source: '실측 DB · CDS SIMBAD',
+            sourceUrl: `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(exId)}`,
+            desc: `CDS SIMBAD 실측 고에너지 천체 ${exId}${sp ? ' (' + sp + ')' : ''}. 지구로부터 약 ${formatDistance(distLy || 8500)} 거리에 위치합니다.`
+          });
+        }
+
+        if (hit.db === 'star') {
+          const [stId, raDeg, decDeg, distLy, magV, sp, pmra, pmdec] = hit.row;
+          const id = 'simstar-' + stId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          if (CATALOG_MAP.has(id)) return CATALOG_MAP.get(id);
+          const specCh = (sp || 'G').trim().charAt(0).toUpperCase();
+          if (Number.isFinite(pmra) && Number.isFinite(pmdec)) {
+            REAL_KINEMATICS[id] = { pmRA: pmra, pmDec: pmdec, rv: 0, note: 'SIMBAD 실측 고유운동' };
+          }
+          return addCatalogItem({
+            id,
+            code: stId,
+            kr: stId,
+            en: `SIMBAD Star (${sp || 'Real Star'})`,
+            cat: 'star',
+            ra: raDeg / 15,
+            dec: decDeg,
+            dist: Math.max(1, distLy || 120),
+            type: sp ? `${sp} 실측 항성` : '실측 항성 (Gaia/Hipparcos)',
+            spec: ['O', 'B', 'A', 'F', 'G', 'K', 'M'].includes(specCh) ? specCh : 'G',
+            sizeText: magV !== null ? `겉보기등급 V=${magV}` : 'Gaia 시차 실측',
+            radiusLy: 1e-6,
+            source: '실측 DB · CDS SIMBAD / Gaia',
+            sourceUrl: `https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(stId)}`,
+            desc: `CDS SIMBAD·Hipparcos·Gaia 실측 항성 ${stId}${sp ? ' (분광형 ' + sp + ')' : ''}. 시차 기반 실측 거리 약 ${formatDistance(distLy || 120)}${magV !== null ? ', 겉보기등급 ' + magV : ''}.`
+          });
+        }
+        return null;
+      },
+
+      // Live Federated Astronomy Archive Lookup (/api/astro-resolve -> SIMBAD, NASA Exoplanet, NED, JPL SBDB)
+      async resolveLive(query) {
+        const q = String(query || '').trim();
+        if (!q) return null;
+
+        let data = null;
+        // 1) Primary: Vercel Edge Serverless Bridge (/api/astro-resolve)
+        if (typeof location === 'undefined' || location.protocol !== 'file:') {
+          try {
+            const res = await fetch(`/api/astro-resolve?q=${encodeURIComponent(q)}`);
+            if (res.ok) {
+              const j = await res.json();
+              if (j && j.ok && j.result) data = j.result;
+            }
+          } catch (_) {}
+        }
+
+        // 2) Graceful Direct CORS Fallback (when running standalone HTML artifact without /api server)
+        if (!data) {
+          try {
+            const clean = q.replace(/'/g, "''");
+            const hostGuess = clean.replace(/\s+[b-h]$/i, '').trim();
+            const exoUrl = `https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=${encodeURIComponent(`select pl_name,hostname,ra,dec,sy_dist,pl_orbper,pl_orbsmax,pl_rade,pl_eqt,pl_orbeccen,st_teff,st_rad,st_mass,st_spectype from pscomppars where upper(hostname)=upper('${hostGuess}') or upper(pl_name)=upper('${clean}')`)}&format=json`;
+            const er = await fetch(exoUrl);
+            if (er.ok) {
+              const rows = await er.json();
+              if (Array.isArray(rows) && rows.length) {
+                const r0 = rows[0];
+                data = {
+                  source: 'NASA Exoplanet Archive (Direct)',
+                  sourceUrl: `https://exoplanetarchive.ipac.caltech.edu/overview/${encodeURIComponent(r0.hostname)}`,
+                  id: 'exo-' + r0.hostname.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+                  code: r0.hostname, kr: r0.hostname, en: `${r0.hostname} System`,
+                  cat: 'star', ra: r0.ra, dec: r0.dec,
+                  dist: (r0.sy_dist || 100) * 3.26156,
+                  spec: (r0.st_spectype || 'G').trim(),
+                  planets: rows.map((p, idx) => ({
+                    name: p.pl_name, r: Number((0.46 + idx * 0.44).toFixed(2)),
+                    size: Number(Math.max(2.1, Math.min(6.2, 2.0 + Math.log2(Math.max(1, p.pl_rade || 2)) * 1.15)).toFixed(1)),
+                    color: (p.pl_eqt >= 185 && p.pl_eqt <= 320 && (p.pl_rade || 2) <= 2.6) ? '#5ca9e6' : '#c8a684',
+                    periodYr: p.pl_orbper ? Number((p.pl_orbper / 365.25).toFixed(5)) : 0.5,
+                    ecc: p.pl_orbeccen || 0.03, incDeg: 1.0, phase: idx * 2.1,
+                    hab: Boolean(p.pl_eqt >= 185 && p.pl_eqt <= 320 && (p.pl_rade || 2) <= 2.6)
+                  })),
+                  desc: `NASA 외계행성 아카이브 실시간 조회 (${rows.length}개 외계행성).`
+                };
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (!data) return null;
+
+        // Special Case: Solar System Asteroid / Comet / Dwarf Planet from NASA JPL Small-Body DB!
+        if (data.kind === 'solar-body') {
+          const sol = CATALOG_MAP.get('sol');
+          if (!sol || !sol.planets) return null;
+          let idx = sol.planets.findIndex(p => p.name === data.shortName || p.jplId === data.id);
+          if (idx < 0) {
+            sol.planets.push({
+              jplId: data.id,
+              name: data.shortName,
+              r: data.visualR || 2.1,
+              size: data.diameterKm && data.diameterKm > 400 ? 2.4 : 1.9,
+              color: data.color || '#c6b49e',
+              periodYr: data.periodYr || 4.6,
+              ecc: data.ecc || 0.1,
+              incDeg: data.incDeg || 5.0,
+              phase: (hashString(data.id) % 628) * 0.01
+            });
+            idx = sol.planets.length - 1;
+          }
+          const pl = sol.planets[idx];
+          state.selectedObj = sol;
+          enterPlanetOrbit(sol, pl, idx);
+          // Show JPL orbital metadata in the focused planet HUD & Inspector description
+          const descEl = document.getElementById('insp-desc');
+          if (descEl) descEl.textContent = data.desc;
+          const srcBar = document.getElementById('insp-source-bar');
+          const srcBadge = document.getElementById('insp-source-badge');
+          const srcLink = document.getElementById('insp-source-link');
+          if (srcBar && srcBadge) {
+            srcBadge.textContent = `실측 DB · ${data.source} (${data.shortName})`;
+            srcBar.classList.remove('hidden');
+            if (srcLink && data.sourceUrl) { srcLink.href = data.sourceUrl; srcLink.classList.remove('hidden'); }
+          }
+          return { solarBody: true, name: data.name };
+        }
+
+        // Deep-space / Exoplanet / Star / Galaxy / Quasar / Nebula object
+        if (CATALOG_MAP.has(data.id)) return CATALOG_MAP.get(data.id);
+
+        if (data.cat === 'star' && data.astro) {
+          const a = data.astro;
+          const absMag = 4.83 - 2.5 * Math.log10(Math.max(1e-5, a.lum || 1));
+          const magV = data.magV !== null && data.magV !== undefined ? data.magV : (absMag + 5 * Math.log10(Math.max(0.1, data.dist / 3.26156)) - 5);
+          REAL_STAR_ASTROPHYSICS[data.id] = {
+            tempK: a.tempK || 5500,
+            mass: a.mass || 1.0,
+            rad: a.rad || 1.0,
+            lum: a.lum || 1.0,
+            magV,
+            absMag,
+            age: '공식 실측 아카이브',
+            con: data.source || 'SIMBAD/NASA',
+            stage: data.spec || '관측 항성'
+          };
+        }
+        if (Number.isFinite(data.pmRA) && Number.isFinite(data.pmDec)) {
+          REAL_KINEMATICS[data.id] = { pmRA: data.pmRA, pmDec: data.pmDec, rv: data.velKmS || 0, note: 'SIMBAD 실측 운동' };
+        }
+
+        const specCh = data.cat === 'star'
+          ? (String(data.spec || 'G').trim().charAt(0).toUpperCase())
+          : undefined;
+        const item = addCatalogItem({
+          id: data.id,
+          code: data.code || q,
+          kr: data.kr || data.code || q,
+          en: data.en || data.code || q,
+          cat: data.cat || 'star',
+          ra: (Number(data.ra) || 0) / 15, // Convert degrees -> hours for radecToXYZ!
+          dec: Number(data.dec) || 0,
+          dist: Math.max(0.1, Number(data.dist) || 1000),
+          type: data.spec || data.otype || '실측 천체',
+          spec: specCh && ['O', 'B', 'A', 'F', 'G', 'K', 'M', 'P'].includes(specCh) ? (data.morph === 'PSR' ? 'PSR' : specCh) : (data.cat === 'star' ? 'G' : undefined),
+          morph: data.morph || (data.cat === 'galaxy' ? 'S' : data.cat === 'bh' ? 'QSO' : 'STAR'),
+          sizeText: data.z ? `z = ${data.z.toFixed(4)}` : (data.magV !== null && data.magV !== undefined ? `V = ${data.magV}` : '공식 실측'),
+          redshift: data.z ? `z = ${data.z.toFixed(4)}` : undefined,
+          radiusLy: data.radiusLy || (data.cat === 'galaxy' ? 50000 : data.cat === 'nebula' ? 20 : 1e-6),
+          planets: data.planets || undefined,
+          photos: data.photos || undefined,
+          source: `실측 DB · ${data.source || 'SIMBAD / NASA'}`,
+          sourceUrl: data.sourceUrl || null,
+          desc: data.desc || `${data.source} 실시간 공식 아카이브에서 불러온 천체입니다.`
+        });
+        return item;
+      }
+    };
+
     function renderCatalogList() {
       const listEl = document.getElementById('catalog-list');
-      let items = state.interiorStars.length > 0 ? state.interiorStars.slice() : CATALOG.slice();
+      const cat = state.activeCategory;
 
-      if (state.activeCategory !== 'all' && !state.interiorStars.length) {
-        items = items.filter(o => o.cat === state.activeCategory);
+      // Real-Archive Browsing Tabs (35,339+ Official Objects from NASA, OpenNGC, SIMBAD)
+      if (!state.interiorStars.length && cat.startsWith('db-')) {
+        if (!RealUniverseDB.loaded) {
+          document.getElementById('catalog-count').textContent = '공식 실측 아카이브 로딩 중...';
+          listEl.innerHTML = '<div class="p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">NASA 외계행성 · OpenNGC · SIMBAD 카탈로그를 불러오는 중입니다...</div>';
+          RealUniverseDB.init();
+          return;
+        }
+        const limit = RealUniverseDB.shownCounts[cat] || 100;
+        let rows = [];
+        let dbKey = 'exo';
+        let label = '';
+        if (cat === 'db-exo') { rows = RealUniverseDB.exoHosts.slice(); dbKey = 'exo'; label = `NASA 외계행성 ${RealUniverseDB.planetCount.toLocaleString()}개 (${rows.length.toLocaleString()}항성계)`; }
+        else if (cat === 'db-ngc') { rows = RealUniverseDB.ngcItems.slice(); dbKey = 'ngc'; label = `OpenNGC ${rows.length.toLocaleString()}개 천체`; }
+        else if (cat === 'db-exotic') { rows = RealUniverseDB.exoticItems.slice(); dbKey = 'exotic'; label = `SIMBAD 펄사·BH ${rows.length.toLocaleString()}개`; }
+        else if (cat === 'db-stars') { rows = RealUniverseDB.starItems.slice(); dbKey = 'star'; label = `SIMBAD 실측 항성 ${rows.length.toLocaleString()}개`; }
+
+        const distIdx = dbKey === 'ngc' ? 5 : dbKey === 'exotic' ? 4 : 3;
+        if (state.sortBy === 'distance') rows.sort((a, b) => (a[distIdx] || 1e12) - (b[distIdx] || 1e12));
+        else if (state.sortBy === 'distance-desc') rows.sort((a, b) => (b[distIdx] || 0) - (a[distIdx] || 0));
+        else rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+
+        document.getElementById('catalog-count').textContent = label;
+        const slice = rows.slice(0, limit);
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < slice.length; i++) {
+          const r = slice[i];
+          const title = dbKey === 'ngc' && r[1] ? `${r[0]} (${r[1]})` : r[0];
+          const sub = dbKey === 'exo' ? `외계행성 ${r[8].length}개 · ${r[4] || (r[5] ? r[5] + 'K' : '항성계')}`
+            : dbKey === 'ngc' ? `${r[2]}${r[8] ? ' ' + r[8] : ''}${r[6] !== null ? ' · V=' + r[6] : ''}`
+            : dbKey === 'exotic' ? (r[1] === 'BH' ? '블랙홀 후보/X선원' : '중성자별 펄사')
+            : `${r[5] || '항성'}${r[4] !== null ? ' · V=' + r[4] : ''}`;
+          const col = dbKey === 'exo' ? specColorFromText(r[4], r[5])
+            : dbKey === 'ngc' ? (r[2].startsWith('G') && r[2] !== 'GCl' ? '#b8d2ff' : '#ff92b4')
+            : dbKey === 'exotic' ? (r[1] === 'BH' ? '#ffae66' : '#9ee8ff')
+            : specColorFromText(r[5], null);
+          const distVal = r[distIdx] || 1000;
+
+          const rowBtn = document.createElement('button');
+          rowBtn.type = 'button';
+          rowBtn.className = 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:bg-[var(--secondary)]/50 transition';
+          rowBtn.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${col}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[var(--foreground)] truncate">${title}</div>
+                <div class="text-xs text-[var(--muted-foreground)] truncate">${sub}</div>
+              </div>
+            </div>
+            <span class="text-xs font-mono tabular text-[var(--muted-foreground)] shrink-0">${formatDistance(distVal)}</span>
+          `;
+          rowBtn.addEventListener('click', () => {
+            const obj = RealUniverseDB.materialize({ db: dbKey, row: r });
+            if (obj) {
+              warpToObject(obj);
+              if (window.innerWidth < 640) toggleSidebar(false);
+            }
+          });
+          frag.appendChild(rowBtn);
+        }
+        if (rows.length > limit) {
+          const moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.className = 'w-full py-2.5 text-center text-xs font-medium text-[var(--primary)] hover:bg-[var(--secondary)]/40 transition';
+          moreBtn.textContent = `더 보기 (+100 / 총 ${rows.length.toLocaleString()}개)`;
+          moreBtn.addEventListener('click', () => {
+            RealUniverseDB.shownCounts[cat] = limit + 100;
+            renderCatalogList();
+          });
+          frag.appendChild(moreBtn);
+        }
+        listEl.innerHTML = '';
+        listEl.appendChild(frag);
+        return;
+      }
+
+      let items = state.interiorStars.length > 0 ? state.interiorStars.slice() : CATALOG.slice();
+      if (cat !== 'all' && !state.interiorStars.length) {
+        items = items.filter(o => o.cat === cat);
       }
 
       if (state.sortBy === 'distance') items.sort((a, b) => a.dist - b.dist);
       else if (state.sortBy === 'distance-desc') items.sort((a, b) => b.dist - a.dist);
       else items.sort((a, b) => a.kr.localeCompare(b.kr, 'ko'));
 
+      const dbSuffix = RealUniverseDB.loaded
+        ? ` · 실측 DB ${(RealUniverseDB.totalCount + RealUniverseDB.planetCount).toLocaleString()}+`
+        : ' · 전 우주 검색';
       document.getElementById('catalog-count').textContent = state.interiorStars.length
         ? `은하 내부 ${items.length}개 별`
-        : `주요 ${items.length}개 천체 (+ 전체 코드 검색)`;
+        : `주요 ${items.length}개${dbSuffix}`;
 
       const frag = document.createDocumentFragment();
       items.forEach(obj => {
@@ -8615,7 +9247,7 @@
       }
     }
 
-    // Search Autocomplete & Universal Catalog Resolver
+    // Search Autocomplete + 35,339 Local Real Catalog + Live Federated Full-Universe Archive Resolver
     const searchInput = document.getElementById('search-input');
     const searchDropdown = document.getElementById('search-dropdown');
     const btnClearSearch = document.getElementById('btn-clear-search');
@@ -8625,6 +9257,51 @@
       { title: '대표 항성', ids: ['sol', 'proxima', 'sirius', 'betelgeuse', 'rigel', 'vega', 'stephenson2-18'] },
       { title: '블랙홀 · 성운', ids: ['sgr-a', 'm42', 'cygx1', 'm1', 'ton618'] }
     ];
+
+    async function runLiveUniverseSearch(query, triggerBtn = null) {
+      const q = String(query || '').trim();
+      if (!q) return;
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-[var(--primary)] warp-pulse">공식 천문학 DB 조회 중 · "${q}"</div>
+            <div class="text-xs text-[var(--muted-foreground)]">SIMBAD · NASA 외계행성 · NED · JPL 소천체 아카이브 연결 중...</div>
+          </div>
+        `;
+      }
+      const res = await RealUniverseDB.resolveLive(q);
+      if (res) {
+        if (!res.solarBody) {
+          renderCatalogList();
+          warpToObject(res);
+        }
+        searchDropdown.classList.add('hidden');
+        searchInput.value = '';
+        btnClearSearch.classList.add('hidden');
+        searchInput.blur();
+        return;
+      }
+      // Fallback to deterministic resolver only if live archives returned no match and code matches known pattern
+      const fallback = resolveUniversalCatalog(q);
+      if (fallback) {
+        renderCatalogList();
+        warpToObject(fallback);
+        searchDropdown.classList.add('hidden');
+        searchInput.value = '';
+        btnClearSearch.classList.add('hidden');
+        return;
+      }
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-amber-300">'${q}' 실측 천체를 찾지 못했습니다</div>
+            <div class="text-xs text-[var(--muted-foreground)]">예: Kepler-186f, NGC 1300, TON 618, 할리 혜성, 세레스, HD 209458</div>
+          </div>
+        `;
+      }
+    }
 
     function renderQuickPickDropdown() {
       const frag = document.createDocumentFragment();
@@ -8656,10 +9333,30 @@
         frag.appendChild(sec);
       });
 
+      // Live Real-Archive Quick Examples (Exoplanets, Galaxies, Comets/Asteroids)
+      const liveSec = document.createElement('div');
+      liveSec.className = 'px-3 py-2 space-y-1.5 bg-[var(--foreground)]/[0.02]';
+      liveSec.innerHTML = '<div class="text-[10px] font-semibold tracking-[0.14em] uppercase text-[var(--primary)]">전 우주 실측 DB 바로가기 (NASA · SIMBAD · JPL)</div>';
+      const liveWrap = document.createElement('div');
+      liveWrap.className = 'flex flex-wrap gap-1.5';
+      ['Kepler-186 f', 'TOI-700 d', 'NGC 1300', '할리 혜성', '세레스', '에리스'].forEach(sample => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'px-2 py-1 rounded-md border border-[var(--primary)]/30 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/25 text-[11px] text-[var(--foreground)] transition';
+        chip.textContent = sample;
+        chip.addEventListener('click', () => {
+          searchInput.value = sample;
+          runLiveUniverseSearch(sample, chip);
+        });
+        liveWrap.appendChild(chip);
+      });
+      liveSec.appendChild(liveWrap);
+      frag.appendChild(liveSec);
+
       const footerBtn = document.createElement('button');
       footerBtn.type = 'button';
       footerBtn.className = 'w-full text-left px-3 py-2 text-[11px] font-medium text-[var(--primary)] hover:bg-[var(--foreground)]/[0.05] flex items-center justify-between transition';
-      footerBtn.innerHTML = '<span>전체 은하 · 별 카탈로그 목록 열기</span><span>→</span>';
+      footerBtn.innerHTML = `<span>전체 은하 · 별 · 실측 카탈로그 목록 열기</span><span>→</span>`;
       footerBtn.addEventListener('click', () => {
         searchDropdown.classList.add('hidden');
         toggleSidebar(true);
@@ -8686,7 +9383,7 @@
         o.en.toLowerCase().includes(q) ||
         o.code.toLowerCase().includes(q) ||
         o.type.toLowerCase().includes(q)
-      ).slice(0, 12);
+      ).slice(0, 8);
 
       const frag = document.createDocumentFragment();
       matches.forEach(obj => {
@@ -8712,38 +9409,54 @@
         frag.appendChild(btn);
       });
 
-      // Offer Universal Catalog Resolver if query matches NGC/IC/HIP/HD/Kepler/Gaia/Abell/M etc.
-      const canResolve = UNIVERSAL_PATTERNS.some(p => p.regex.test(query.trim()));
-      if (canResolve) {
-        const resBtn = document.createElement('button');
-        resBtn.type = 'button';
-        resBtn.className = 'w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 bg-[var(--secondary)]/40 hover:bg-[var(--secondary)]/80 transition';
-        resBtn.innerHTML = `
-          <div class="min-w-0">
-            <div class="text-xs font-semibold text-[var(--primary)]">전 우주 카탈로그 해석 · "${query.trim().toUpperCase()}"</div>
-            <div class="text-xs text-[var(--muted-foreground)]">해당 공식 코드의 3D 좌표를 즉시 생성하고 워프합니다</div>
-          </div>
-          <span class="text-xs font-mono text-[var(--foreground)] shrink-0">워프 ↵</span>
-        `;
-        resBtn.addEventListener('click', () => {
-          const obj = resolveUniversalCatalog(query);
-          if (obj) {
-            renderCatalogList();
-            warpToObject(obj);
-          }
-          searchDropdown.classList.add('hidden');
-          searchInput.value = '';
-          btnClearSearch.classList.add('hidden');
+      // Instant search across all 35,339 locally cached official catalog entries (NASA Exoplanets, OpenNGC, SIMBAD)
+      const dbHits = RealUniverseDB.search(query, 8);
+      if (dbHits.length) {
+        const hdr = document.createElement('div');
+        hdr.className = 'px-3 py-1 text-[10px] font-semibold tracking-wider uppercase text-[var(--primary)] bg-[var(--foreground)]/[0.03]';
+        hdr.textContent = '공식 실측 카탈로그 (NASA · OpenNGC · SIMBAD)';
+        frag.appendChild(hdr);
+        dbHits.forEach(hit => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:bg-[var(--secondary)]/60 transition';
+          btn.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${hit.color}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-[var(--foreground)] truncate">${hit.title}</div>
+                <div class="text-xs text-[var(--muted-foreground)] truncate">${hit.sub}</div>
+              </div>
+            </div>
+            <span class="text-xs font-mono tabular text-[var(--muted-foreground)] shrink-0">${formatDistance(hit.dist)}</span>
+          `;
+          btn.addEventListener('click', () => {
+            const obj = RealUniverseDB.materialize(hit);
+            if (obj) {
+              renderCatalogList();
+              warpToObject(obj);
+            }
+            searchDropdown.classList.add('hidden');
+            searchInput.value = '';
+            btnClearSearch.classList.add('hidden');
+          });
+          frag.appendChild(btn);
         });
-        frag.appendChild(resBtn);
       }
 
-      if (!matches.length && !canResolve) {
-        const empty = document.createElement('div');
-        empty.className = 'px-3 py-3 text-xs text-[var(--muted-foreground)] leading-relaxed';
-        empty.innerHTML = '일치하는 천체가 없습니다. <span class="font-mono text-[var(--foreground)]">NGC 7331</span>, <span class="font-mono text-[var(--foreground)]">HIP 50000</span>, <span class="font-mono text-[var(--foreground)]">Kepler-452</span>, <span class="font-mono text-[var(--foreground)]">Abell 370</span> 형식으로 임의의 은하·항성 코드를 입력해보세요.';
-        frag.appendChild(empty);
-      }
+      // Always offer Live Federated Full-Universe Archive Query (SIMBAD 18M+, NED 1B+, NASA Exoplanets, JPL 1.4M Solar Bodies)
+      const liveBtn = document.createElement('button');
+      liveBtn.type = 'button';
+      liveBtn.className = 'w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 bg-[var(--primary)]/10 hover:bg-[var(--primary)]/20 transition';
+      liveBtn.innerHTML = `
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-[var(--primary)]">전 우주 공식 DB 실시간 탐색 · "${query.trim()}"</div>
+          <div class="text-xs text-[var(--muted-foreground)]">SIMBAD(1,800만+) · NASA 외계행성 · NED · JPL 소천체 즉시 조회 및 워프</div>
+        </div>
+        <span class="text-xs font-mono text-[var(--foreground)] shrink-0">탐색 ↵</span>
+      `;
+      liveBtn.addEventListener('click', () => runLiveUniverseSearch(query, liveBtn));
+      frag.appendChild(liveBtn);
 
       searchDropdown.innerHTML = '';
       searchDropdown.appendChild(frag);
@@ -8758,15 +9471,7 @@
         if (!q) return;
         const firstBtn = searchDropdown.querySelector('button');
         if (firstBtn) firstBtn.click();
-        else {
-          const resolved = resolveUniversalCatalog(q);
-          if (resolved) {
-            renderCatalogList();
-            warpToObject(resolved);
-            searchDropdown.classList.add('hidden');
-            searchInput.value = '';
-          }
-        }
+        else runLiveUniverseSearch(q);
       } else if (e.key === 'Escape') {
         searchDropdown.classList.add('hidden');
       }
@@ -8839,9 +9544,11 @@
         state.activeCategory = btn.dataset.cat;
         document.querySelectorAll('.cat-btn').forEach(b => {
           const active = b.dataset.cat === state.activeCategory;
+          const isDb = (b.dataset.cat || '').startsWith('db-');
           b.classList.toggle('bg-[var(--primary)]', active);
           b.classList.toggle('text-[var(--primary-foreground)]', active);
-          b.classList.toggle('text-[var(--muted-foreground)]', !active);
+          b.classList.toggle('text-[var(--muted-foreground)]', !active && !isDb);
+          if (isDb) b.classList.toggle('text-[var(--primary)]/90', !active);
         });
         renderCatalogList();
       });
@@ -9578,6 +10285,7 @@
     updateTopLocation();
     if (state.audioEnabled) SpaceAudio.enableDefault();
     syncToggleStyles();
+    setTimeout(() => RealUniverseDB.init(), 350);
     requestAnimationFrame(render);
   })();
   </script>

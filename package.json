@@ -1,10 +1,12 @@
 {
   "name": "cosmos-voyager",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "type": "module",
   "private": true,
-  "description": "COSMOS VOYAGER — Interactive 3D Universe Navigator with real astrodynamics, stellar astrophysics, and warp drive",
+  "description": "COSMOS VOYAGER — Interactive 3D Universe Navigator with real astrodynamics, live official astronomy APIs (SIMBAD/NASA/NED/JPL), 35,000+ real catalog objects, and warp drive",
   "scripts": {
     "dev": "npx serve .",
-    "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons && cp -r icons public/icons"
+    "build:catalogs": "node scripts/build-catalogs.mjs",
+    "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons public/data && cp -r icons public/icons && cp -r data public/data"
   }
 }
