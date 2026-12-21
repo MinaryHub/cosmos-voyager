@@ -240,6 +240,11 @@
                 <span class="font-medium">3D 별자리 선</span>
                 <span id="constellations-state-badge" class="text-[10px] font-mono text-[var(--primary)]">ON · 8종</span>
               </button>
+              <button id="btn-goto-cosmos-orb" type="button"
+                class="w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--foreground)]/[0.06] text-[var(--foreground)] hover:bg-[var(--primary)]/25 transition">
+                <span class="font-medium">관측 가능한 우주 3D 구체</span>
+                <span class="text-[10px] font-mono text-[var(--primary)]">465억 ly</span>
+              </button>
             </div>
           </div>
         </div>
@@ -278,6 +283,30 @@
         class="px-2 py-0.5 rounded-full border border-[var(--border)] text-[11px] text-[var(--primary)] hover:bg-[var(--foreground)]/10 transition whitespace-nowrap">
         ← 항성계
       </button>
+    </div>
+
+    <!-- Floating Observable Universe 3D Volumetric Orb Controls (Visible at Macro Cosmic Scale) -->
+    <div id="cosmos-orb-bar"
+      class="hidden fixed top-[92px] sm:top-16 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-16px)] panel-glass visor-brackets border rounded-xl shadow-2xl px-2.5 py-1.5 flex flex-col items-center gap-1 text-xs">
+      <div class="flex flex-wrap items-center justify-center gap-1.5">
+        <span class="text-[11px] font-medium text-[var(--primary)] whitespace-nowrap px-1">관측 우주 · 465억 ly</span>
+        <div class="flex items-center rounded-lg border border-[var(--border)]/80 overflow-hidden divide-x divide-[var(--border)]/70">
+          <button type="button" data-orb-mode="0" class="orb-mode-btn px-2 py-0.5 text-[11px] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition whitespace-nowrap">표준</button>
+          <button type="button" data-orb-mode="1" class="orb-mode-btn px-2 py-0.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition whitespace-nowrap">암흑물질</button>
+          <button type="button" data-orb-mode="2" class="orb-mode-btn px-2 py-0.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition whitespace-nowrap">연대기</button>
+        </div>
+        <button id="btn-orb-cutaway" type="button"
+          class="px-2 py-0.5 rounded-lg border border-[var(--border)]/80 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.08] transition whitespace-nowrap">
+          단면 절개
+        </button>
+      </div>
+      <div id="orb-epoch-legend" class="hidden flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 text-[10px] text-[var(--muted-foreground)] pt-0.5 border-t border-[var(--border)]/50 w-full">
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#ffd26a]"></span>현재</span>
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#3dd1ff]"></span>우주 정오</span>
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#f54d85]"></span>재이온화·JWST</span>
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#3d5cd1]"></span>암흑시대</span>
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-[#f2ad3d]"></span>CMB 465억 ly</span>
+      </div>
     </div>
 
     <!-- Autonomous Space Documentary (Zen Mode) Cinema Subtitle Overlay -->
@@ -4730,6 +4759,259 @@
         }
       `;
 
+      // Real-time 3D Volumetric Raymarched Observable Universe Orb (radius = 46.5 Gly * a(t))
+      // Zel'dovich caustic cosmic web (voids / sheets / filaments / nodes) + light-cone epochs + Planck CMB shell + 3-plane octant cutaway tomography
+      const ORB_STEPS = SOFTWARE_GL ? 28 : (LOW_END ? 38 : 54);
+      const ORB_FS = PREC + NOISE + `
+        varying vec2 vUv;
+        uniform vec3 uCamOrb; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal;
+        uniform float uTime; uniform float uAge; uniform float uOpacity;
+        uniform float uCutaway; uniform float uViewMode;
+
+        vec3 evalCMB(vec3 dir) {
+          float n1 = fbm4(dir * 3.8 + vec3(1.7, 2.3, 0.9));
+          float n2 = fbm4(dir * 9.5 + vec3(8.3, 4.1, 11.7));
+          float n3 = vnoise(dir * 26.0 + 3.1);
+          float t = clamp(n1 * 0.62 + n2 * 0.28 + n3 * 0.10, 0.0, 1.0);
+          vec3 c = mix(vec3(0.05, 0.20, 0.48), vec3(0.12, 0.46, 0.62), smoothstep(0.20, 0.48, t));
+          c = mix(c, vec3(0.76, 0.48, 0.14), smoothstep(0.48, 0.72, t));
+          c = mix(c, vec3(0.95, 0.74, 0.34), smoothstep(0.72, 0.92, t));
+          if (uViewMode > 0.5 && uViewMode < 1.5) {
+            c = mix(c, vec3(0.24, 0.16, 0.64), 0.58);
+          }
+          return c;
+        }
+
+        // Fast Zel'dovich caustic cosmic web: crisp thin filaments & glowing nodes around deep ink-black voids
+        vec3 webDensity(vec3 p, float evo) {
+          vec3 w = vec3(
+            vnoise(p * 3.4 + vec3(1.1, 0.0, 0.0)),
+            vnoise(p * 3.4 + vec3(9.2, 3.7, 0.0)),
+            vnoise(p * 3.4 + vec3(17.7, 5.1, 2.3))
+          ) - 0.5;
+          vec3 q = p * 7.6 + w * 0.98;
+          float n1 = vnoise(q);
+          float n2 = vnoise(q * 1.13 + vec3(13.7, 29.1, 7.3));
+          float n3 = vnoise(q * 1.27 + vec3(41.3, 11.9, 23.7));
+          float s1 = 1.0 - abs(n1 * 2.0 - 1.0);
+          float s2 = 1.0 - abs(n2 * 2.0 - 1.0);
+          float s3 = 1.0 - abs(n3 * 2.0 - 1.0);
+          vec3 q2 = p * 16.5 + w * 1.55;
+          float f1 = 1.0 - abs(vnoise(q2) * 2.0 - 1.0);
+          float f2 = 1.0 - abs(vnoise(q2 * 1.17 + 7.4) * 2.0 - 1.0);
+
+          // Sharper caustic exponent keeps 75-80% of cosmic volume as true dark voids!
+          float sharp = mix(3.4, 7.4, smoothstep(0.15, 2.2, evo));
+          float fil = pow(max(s1 * s2, 0.0), sharp) * 1.05 + pow(max(f1 * f2, 0.0), sharp + 1.2) * 0.42;
+          float sht = pow(max(max(s1, s2), 0.0), sharp + 3.8) * 0.09;
+          float nod = pow(max(s1 * s2 * s3, 0.0), sharp + 0.8) * 2.40;
+          float stretch = evo > 1.2 ? 1.0 / (1.0 + (evo - 1.2) * 0.55) : 1.0;
+          return vec3(fil * stretch, sht * stretch, nod);
+        }
+
+        vec3 epochTint(float r, float mode, out float dScale) {
+          if (mode < 0.5) {
+            // Standard Observable Universe (IllustrisTNG-inspired gold/amber local -> cyan noon -> crimson JWST -> dark ages)
+            vec3 cNow = vec3(1.00, 0.80, 0.48);
+            vec3 cNoon = vec3(0.24, 0.72, 1.00);
+            vec3 cReion = vec3(0.92, 0.24, 0.22);
+            vec3 cDark = vec3(0.16, 0.20, 0.44);
+            vec3 c = mix(cNow, cNoon, smoothstep(0.14, 0.30, r));
+            c = mix(c, cReion, smoothstep(0.46, 0.62, r));
+            c = mix(c, cDark, smoothstep(0.74, 0.84, r));
+            dScale = 1.0 + 0.18 * exp(-pow((r - 0.34) / 0.14, 2.0));
+            dScale *= 1.0 - 0.86 * smoothstep(0.76, 0.86, r);
+            return c;
+          } else if (mode < 1.5) {
+            // Dark Matter Cosmic Skeleton (deep indigo/violet filaments + electric cyan sub-tendrils)
+            vec3 c = mix(vec3(0.48, 0.18, 0.96), vec3(0.12, 0.62, 1.00), smoothstep(0.15, 0.88, r));
+            dScale = 1.15 * (1.0 - 0.45 * smoothstep(0.84, 0.94, r));
+            return c;
+          } else {
+            // Light-cone Chronology (distinct temporal epoch bands)
+            vec3 c = vec3(1.00, 0.76, 0.28);
+            c = mix(c, vec3(0.14, 0.74, 1.00), smoothstep(0.16, 0.20, r));
+            c = mix(c, vec3(0.92, 0.22, 0.46), smoothstep(0.44, 0.48, r));
+            c = mix(c, vec3(0.18, 0.28, 0.76), smoothstep(0.72, 0.76, r));
+            dScale = r < 0.74 ? 1.05 : 0.38;
+            return c;
+          }
+        }
+
+        bool inCutOctant(vec3 p) {
+          return uCutaway > 0.5 && p.x > 0.0 && p.y > 0.0 && p.z > 0.0;
+        }
+
+        void main() {
+          vec2 px = vUv * uView;
+          float sx = px.x;
+          float sy = uView.y - px.y;
+          vec3 rd = normalize(uF + ((sx - uC.x) / uFocal) * uR - ((sy - uC.y) / uFocal) * uU);
+          vec3 ro = uCamOrb;
+          float camR = length(ro);
+          float evo = clamp(uAge / 13.8, 0.08, 3.0);
+
+          float b = dot(ro, rd);
+          float c = dot(ro, ro) - 1.0;
+          float disc = b * b - c;
+          if (disc < 0.0) {
+            if (b < 0.0) {
+              float rMin = sqrt(max(0.0, dot(ro, ro) - b * b));
+              if (rMin < 1.09) {
+                vec3 pClose = normalize(ro - rd * b);
+                if (!inCutOctant(pClose)) {
+                  float glow = exp(-pow((rMin - 1.0) / 0.032, 2.0));
+                  vec3 ac = evalCMB(pClose) * glow * 0.40;
+                  ac = aces(ac * 0.90) * uOpacity;
+                  float aa = clamp(max(ac.r, max(ac.g, ac.b)), 0.0, 1.0);
+                  gl_FragColor = vec4(ac, aa);
+                  return;
+                }
+              }
+            }
+            gl_FragColor = vec4(0.0);
+            return;
+          }
+
+          float sd = sqrt(disc);
+          float tNear = -b - sd;
+          float tFar = -b + sd;
+          if (tFar <= 0.0) {
+            gl_FragColor = vec4(0.0);
+            return;
+          }
+          float t0 = max(0.0, tNear);
+          float t1 = tFar;
+
+          vec3 col = vec3(0.0);
+          float trans = 1.0;
+
+          // 1) Delicate translucent outer Planck CMB shell (strong at limb, airy in center so web shines inside)
+          if (tNear > 0.0) {
+            vec3 p0 = ro + rd * tNear;
+            if (!inCutOctant(p0)) {
+              float fres = pow(1.0 - abs(dot(normalize(p0), -rd)), 2.6);
+              float shellA = (uCutaway > 0.5 ? 0.09 : 0.07) + fres * 0.62;
+              if (uViewMode > 0.5 && uViewMode < 1.5) shellA *= 0.60;
+              vec3 cmbC = evalCMB(normalize(p0)) * (0.28 + 0.95 * fres);
+              col += trans * cmbC * shellA;
+              trans *= (1.0 - shellA * 0.55);
+            }
+          }
+
+          // 2) Analytic 3-plane octant cutaway tomography (x=0, y=0, z=0)
+          float tCut = 1e9;
+          vec3 pCut = vec3(0.0);
+          if (uCutaway > 0.5) {
+            if (ro.x > 0.0 && rd.x < -1e-4) {
+              float tx = -ro.x / rd.x;
+              if (tx > 0.0 && tx < t1) {
+                vec3 px0 = ro + rd * tx;
+                if (px0.y >= -0.002 && px0.z >= -0.002 && length(px0) <= 1.002) {
+                  tCut = tx; pCut = px0;
+                }
+              }
+            }
+            if (ro.y > 0.0 && rd.y < -1e-4) {
+              float ty = -ro.y / rd.y;
+              if (ty > 0.0 && ty < t1 && ty < tCut) {
+                vec3 py0 = ro + rd * ty;
+                if (py0.x >= -0.002 && py0.z >= -0.002 && length(py0) <= 1.002) {
+                  tCut = ty; pCut = py0;
+                }
+              }
+            }
+            if (ro.z > 0.0 && rd.z < -1e-4) {
+              float tz = -ro.z / rd.z;
+              if (tz > 0.0 && tz < t1 && tz < tCut) {
+                vec3 pz0 = ro + rd * tz;
+                if (pz0.x >= -0.002 && pz0.y >= -0.002 && length(pz0) <= 1.002) {
+                  tCut = tz; pCut = pz0;
+                }
+              }
+            }
+          }
+
+          // 3) Volumetric Raymarching through the 3D Cosmic Web inside the sphere (low opacity so voids stay dark!)
+          float marchStart = t0;
+          float marchEnd = (uCutaway > 0.5 && tCut < 1e8 && !inCutOctant(ro)) ? min(t1, tCut) : t1;
+          float jitter = hash12(gl_FragCoord.xy + fract(uTime * 0.08) * 13.7);
+          float span = max(0.0, marchEnd - marchStart);
+          float dt = span / float(${ORB_STEPS});
+          if (span > 0.001) {
+            for (int i = 0; i < ${ORB_STEPS}; i++) {
+              float t = marchStart + (float(i) + jitter) * dt;
+              vec3 p = ro + rd * t;
+              if (inCutOctant(p)) continue;
+              float r = length(p);
+              if (r > 0.945) continue;
+              float dScale = 1.0;
+              vec3 tint = epochTint(r, uViewMode, dScale);
+              vec3 wd = webDensity(p, evo);
+              float dens = (wd.x * 1.15 + wd.y * 0.35 + wd.z * 1.95) * dScale;
+              if (dens < 0.004) continue;
+              float camFade = camR < 1.05 ? smoothstep(0.05, 0.28, t) : 1.0;
+              vec3 nodeCol = uViewMode < 0.5 ? vec3(1.0, 0.88, 0.62) : (uViewMode < 1.5 ? vec3(0.86, 0.72, 1.0) : tint * 1.25);
+              vec3 emit = tint * (wd.x * 0.92 + wd.y * 0.28) + nodeCol * wd.z * 1.45;
+              if (uViewMode > 0.5 && uViewMode < 1.5) {
+                emit += vec3(0.28, 0.12, 0.66) * wd.y * 0.32;
+              }
+              float stepA = clamp(dens * dt * 0.52 * camFade, 0.0, 0.26);
+              col += trans * emit * stepA * 0.88;
+              trans *= (1.0 - stepA * 0.42);
+              if (trans < 0.10) break;
+            }
+          }
+
+          // Composite crisp analytic cutaway cross-section plane (deep cosmic tomography slice!)
+          if (tCut < 1e8) {
+            float rCut = length(pCut);
+            float dScaleC = 1.0;
+            vec3 tintC = epochTint(rCut, uViewMode, dScaleC);
+            vec3 wdC = webDensity(pCut, evo);
+            float cutWeb = (wdC.x * 1.15 + wdC.y * 0.28 + wdC.z * 2.0) * dScaleC;
+            // Subtle dark translucent backing keeps sliced voids crisp & separates foreground from rear wall
+            vec3 sliceCol = tintC * (0.014 + cutWeb * 0.68);
+            if (uViewMode < 0.5) sliceCol += vec3(1.0, 0.84, 0.54) * wdC.z * 0.68;
+            // Crisp concentric epoch boundary rings on the cut face
+            float ringBoost = uViewMode >= 1.5 ? 0.58 : 0.26;
+            float rings =
+              exp(-pow((rCut - 0.18) / 0.006, 2.0)) +
+              exp(-pow((rCut - 0.46) / 0.006, 2.0)) +
+              exp(-pow((rCut - 0.74) / 0.006, 2.0)) +
+              exp(-pow((rCut - 0.94) / 0.007, 2.0));
+            sliceCol += mix(tintC, vec3(1.0, 0.90, 0.68), 0.35) * rings * ringBoost;
+            // Thin glowing CMB crust rim along outer spherical edge of cut face
+            float cmbRim = smoothstep(0.942, 0.968, rCut);
+            sliceCol = mix(sliceCol, evalCMB(normalize(pCut)) * 1.05, cmbRim * 0.95);
+            // Delicate glowing Milky Way / Sol origin beacon at r = 0
+            float originGlow = exp(-rCut * rCut / 0.0009);
+            sliceCol += vec3(1.0, 0.92, 0.74) * originGlow * 1.05;
+            float sliceA = clamp(0.42 + cutWeb * 0.48 + rings * 0.28 + cmbRim * 0.52 + originGlow * 0.55, 0.0, 0.94);
+            col += trans * sliceCol * sliceA;
+            trans *= (1.0 - sliceA * 0.72);
+          }
+
+          // 4) Back concave interior Planck CMB dome (deep rich color cradling the cutaway interior!)
+          vec3 p1 = ro + rd * t1;
+          if (!inCutOctant(p1)) {
+            float fresB = pow(1.0 - abs(dot(normalize(p1), -rd)), 2.2);
+            float backA = (uCutaway > 0.5 ? 0.28 : 0.16) + fresB * 0.48;
+            if (uViewMode > 0.5 && uViewMode < 1.5) backA *= 0.65;
+            vec3 backC = evalCMB(normalize(p1)) * (0.28 + 0.72 * fresB);
+            col += trans * backC * backA;
+            trans *= (1.0 - backA * 0.55);
+          }
+
+          col = aces(col * 0.86);
+          col = pow(max(col, 0.0), vec3(1.0 / 1.08));
+          float alpha = clamp((1.0 - trans) * 0.96, 0.0, 0.94) * uOpacity;
+          col *= uOpacity;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `;
+
       // ---------------------------------------------------------------------
       // GL plumbing
       // ---------------------------------------------------------------------
@@ -4777,6 +5059,7 @@
       const progBody = makeProgram(QUAD_VS, BODY_FS, ['aPos']);
       const progVol = makeProgram(VOL_VS, STAR_FS, ['aIdx']);
       const progRealCat = makeProgram(REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
+      const progOrb = makeProgram(QUAD_VS, ORB_FS, ['aPos']);
       if (!progBake || !progSky || !progStar || !progGal) return api;
 
       // Multi-Wavelength Real All-Sky Telescope Survey Texture (TEXTURE1, CDS HiPS2FITS CAR ICRS)
@@ -5508,6 +5791,45 @@
         return res;
       };
 
+      // Real-time 3D raymarched Observable Universe Orb (radius = 46.5 Gly * a(t))
+      api.renderCosmosOrb = function (opts) {
+        if (!progOrb || !opts || !opts.basis || !opts.orbRadius) return null;
+        const { W, H, basis, cx, cy, focal, camDist, look, orbRadius, time, ageGyr, opacity, cutaway, viewMode } = opts;
+        const scaleF = (SOFTWARE_GL ? 0.36 : (LOW_END ? 0.44 : 0.58)) * Math.min(1.25, sky.px || 1);
+        const vw = Math.max(160, Math.min(glCanvas.width, Math.round(W * scaleF)));
+        const vh = Math.max(120, Math.min(glCanvas.height, Math.round(H * scaleF)));
+        const invR = 1 / orbRadius;
+        const camOrb = [
+          (look.x - basis.fx * camDist) * invR,
+          (look.y - basis.fy * camDist) * invR,
+          (look.z - basis.fz * camDist) * invR
+        ];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, 0, Math.min(vw + 4, glCanvas.width), Math.min(vh + 4, glCanvas.height));
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.viewport(0, 0, vw, vh);
+        gl.disable(gl.BLEND);
+        gl.useProgram(progOrb.p);
+        const u = (n) => progOrb.u(n);
+        gl.uniform3fv(u('uCamOrb'), camOrb);
+        gl.uniform3f(u('uF'), basis.fx, basis.fy, basis.fz);
+        gl.uniform3f(u('uR'), basis.rx, basis.ry, basis.rz);
+        gl.uniform3f(u('uU'), basis.ux, basis.uy, basis.uz);
+        gl.uniform2f(u('uC'), cx * (vw / W), cy * (vh / H));
+        gl.uniform2f(u('uView'), vw, vh);
+        gl.uniform1f(u('uFocal'), focal * (vh / H));
+        gl.uniform1f(u('uTime'), time || 0);
+        gl.uniform1f(u('uAge'), ageGyr || 13.8);
+        gl.uniform1f(u('uOpacity'), opacity || 0);
+        gl.uniform1f(u('uCutaway'), cutaway ? 1 : 0);
+        gl.uniform1f(u('uViewMode'), viewMode || 0);
+        drawQuad();
+        return { canvas: glCanvas, sx: 0, sy: glCanvas.height - vh, sw: vw, sh: vh };
+      };
+
       function smooth(e0, e1, x) {
         const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
         return t * t * (3 - 2 * t);
@@ -5645,6 +5967,8 @@
       showMotion: true,
       showGrid: true,
       showWeb: true,
+      cosmosOrbMode: 0,     // 0: 표준(가시 우주), 1: 암흑물질 뼈대(26.8%), 2: 우주 연대기(Light-cone)
+      cosmosCutaway: false, // 3-plane octant cutaway tomography for Observable Universe Orb
       activeCategory: 'all',
       sortBy: 'distance',
       sidebarOpen: window.innerWidth >= 768,
@@ -6467,20 +6791,47 @@
         drawDistanceGrid(basis, camDist, focal, cx, cy, viewRadius);
       }
 
-      // 4) Render Cosmic Web Volumetric Filaments & CMB Horizon at Macro Scales (> 50 Mly), scaled by Hubble expansion a(t)
+      // 4) Render Cosmic Web Volumetric Filaments & 3D Raymarched Observable Universe Orb (46.5 Gly * a(t))
       const cosmicScale = getCosmicScaleFactor(state.simYears);
+      const orbRadius = 46.5e9 * cosmicScale;
+      const orbOpacity = (state.showWeb || state.logScale > 9.35)
+        ? Math.max(0, Math.min(1, (state.logScale - 8.2) / 1.15))
+        : 0;
+      const orbRendered = Boolean(gpuSky && orbOpacity > 0.01 && CosmicGL.renderCosmosOrb);
+      if (orbRendered) {
+        const ageGyr = Math.max(0.2, Math.min(42, 13.8 + state.simYears / 1e9));
+        const orbImg = CosmicGL.renderCosmosOrb({
+          W, H, basis, cx, cy, focal, camDist,
+          look: { x: lookX, y: lookY, z: lookZ },
+          orbRadius, time: state.time, ageGyr,
+          opacity: orbOpacity,
+          cutaway: state.cosmosCutaway,
+          viewMode: state.cosmosOrbMode
+        });
+        if (orbImg) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          ctx.drawImage(orbImg.canvas, orbImg.sx, orbImg.sy, orbImg.sw, orbImg.sh, 0, 0, W, H);
+          ctx.restore();
+        }
+      }
+
       if (state.showWeb && state.logScale > 7.4) {
-        const webAlpha = Math.min(0.42, (state.logScale - 7.4) * 0.16);
+        const edgeFade = gpuSky ? Math.max(0, 1 - (state.logScale - 8.6) / 0.9) : 1;
+        const webAlpha = Math.min(0.42, (state.logScale - 7.4) * 0.16) * edgeFade;
         const webSegs = [];
-        for (let i = 0; i < COSMIC_WEB_EDGES.length; i++) {
-          const [ia, ib] = COSMIC_WEB_EDGES[i];
-          const na = COSMIC_WEB_NODES[ia];
-          const nb = COSMIC_WEB_NODES[ib];
-          const pa = projectRel(na.x * cosmicScale - lookX, na.y * cosmicScale - lookY, na.z * cosmicScale - lookZ, basis, camDist, focal, cx, cy);
-          const pb = projectRel(nb.x * cosmicScale - lookX, nb.y * cosmicScale - lookY, nb.z * cosmicScale - lookZ, basis, camDist, focal, cx, cy);
-          if (!pa || !pb) continue;
-          if ((pa.x < -100 && pb.x < -100) || (pa.x > W + 100 && pb.x > W + 100)) continue;
-          webSegs.push(pa.x, pa.y, pb.x, pb.y);
+        if (webAlpha > 0.008) {
+          for (let i = 0; i < COSMIC_WEB_EDGES.length; i++) {
+            const [ia, ib] = COSMIC_WEB_EDGES[i];
+            const na = COSMIC_WEB_NODES[ia];
+            const nb = COSMIC_WEB_NODES[ib];
+            const pa = projectRel(na.x * cosmicScale - lookX, na.y * cosmicScale - lookY, na.z * cosmicScale - lookZ, basis, camDist, focal, cx, cy);
+            const pb = projectRel(nb.x * cosmicScale - lookX, nb.y * cosmicScale - lookY, nb.z * cosmicScale - lookZ, basis, camDist, focal, cx, cy);
+            if (!pa || !pb) continue;
+            if ((pa.x < -100 && pb.x < -100) || (pa.x > W + 100 && pb.x > W + 100)) continue;
+            webSegs.push(pa.x, pa.y, pb.x, pb.y);
+          }
         }
         if (webSegs.length > 0) {
           ctx.save();
@@ -6880,7 +7231,8 @@
 
       // 7B) Cinematic optical bloom: bright stars, accretion disks & galaxy cores bleed light cleanly without white blowout
       if (gpuSky && CosmicGL.quality >= 2) {
-        Bloom.apply(canvas, ctx, W, H, 0.46 + warpIntensity * 0.40);
+        const baseBloom = orbRendered ? 0.20 : 0.46;
+        Bloom.apply(canvas, ctx, W, H, baseBloom + warpIntensity * 0.40);
       }
 
       // 7C) Ultra-subtle cool shadow depth polish (zero grey desaturation so planets, nebulae & gold accretion disks stay vivid!)
@@ -7054,50 +7406,55 @@
     function drawCMBSphere(lookX, lookY, lookZ, basis, camDist, focal, cx, cy, logScale, cosmicScale = 1.0) {
       const R = 46.5e9 * cosmicScale;
       const alpha = Math.min(0.45, (logScale - 9.4) * 0.36);
+      const hasGpuOrb = Boolean(CosmicGL.ok && state.gpuFx && CosmicGL.renderCosmosOrb);
       ctx.save();
 
-      // Translucent glowing Planck CMB spherical membrane + warm thermal limb horizon rim
-      const centerP = projectRel(-lookX, -lookY, -lookZ, basis, camDist, focal, cx, cy);
-      if (centerP) {
-        const edgeP = projectRel(-lookX + basis.rx * R, -lookY + basis.ry * R, -lookZ + basis.rz * R, basis, camDist, focal, cx, cy);
-        const screenR = edgeP ? Math.hypot(edgeP.x - centerP.x, edgeP.y - centerP.y) : (R / Math.max(camDist, 1)) * focal;
-        if (screenR > 16 && screenR < Math.max(state.width, state.height) * 5) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const mem = ctx.createRadialGradient(centerP.x, centerP.y, screenR * 0.12, centerP.x, centerP.y, screenR * 1.08);
-          mem.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
-          mem.addColorStop(0.62, `rgba(28, 72, 118, ${(alpha * 0.18).toFixed(3)})`);
-          mem.addColorStop(0.84, `rgba(42, 116, 152, ${(alpha * 0.24).toFixed(3)})`);
-          mem.addColorStop(0.94, `rgba(232, 168, 86, ${(alpha * 0.56).toFixed(3)})`);
-          mem.addColorStop(0.985, `rgba(255, 214, 146, ${(alpha * 0.68).toFixed(3)})`);
-          mem.addColorStop(1.0, 'rgba(220, 128, 56, 0)');
-          ctx.fillStyle = mem;
-          ctx.beginPath();
-          ctx.arc(centerP.x, centerP.y, screenR * 1.08, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+      if (!hasGpuOrb) {
+        // 2D fallback: translucent glowing Planck CMB spherical membrane + warm thermal limb horizon rim
+        const centerP = projectRel(-lookX, -lookY, -lookZ, basis, camDist, focal, cx, cy);
+        if (centerP) {
+          const edgeP = projectRel(-lookX + basis.rx * R, -lookY + basis.ry * R, -lookZ + basis.rz * R, basis, camDist, focal, cx, cy);
+          const screenR = edgeP ? Math.hypot(edgeP.x - centerP.x, edgeP.y - centerP.y) : (R / Math.max(camDist, 1)) * focal;
+          if (screenR > 16 && screenR < Math.max(state.width, state.height) * 5) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const mem = ctx.createRadialGradient(centerP.x, centerP.y, screenR * 0.12, centerP.x, centerP.y, screenR * 1.08);
+            mem.addColorStop(0.0, 'rgba(0, 0, 0, 0)');
+            mem.addColorStop(0.62, `rgba(28, 72, 118, ${(alpha * 0.18).toFixed(3)})`);
+            mem.addColorStop(0.84, `rgba(42, 116, 152, ${(alpha * 0.24).toFixed(3)})`);
+            mem.addColorStop(0.94, `rgba(232, 168, 86, ${(alpha * 0.56).toFixed(3)})`);
+            mem.addColorStop(0.985, `rgba(255, 214, 146, ${(alpha * 0.68).toFixed(3)})`);
+            mem.addColorStop(1.0, 'rgba(220, 128, 56, 0)');
+            ctx.fillStyle = mem;
+            ctx.beginPath();
+            ctx.arc(centerP.x, centerP.y, screenR * 1.08, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
         }
       }
 
-      // Ultra-delicate faded horizon meridian rings instead of stark wireframe
-      ctx.strokeStyle = `rgba(238, 194, 124, ${(alpha * 0.24).toFixed(3)})`;
-      ctx.lineWidth = 0.75;
-      const planes = [
-        (a) => [Math.cos(a) * R, 0, Math.sin(a) * R],
-        (a) => [Math.cos(a) * R, Math.sin(a) * R, 0],
-        (a) => [0, Math.cos(a) * R, Math.sin(a) * R]
-      ];
-      for (const fn of planes) {
-        ctx.beginPath();
-        let started = false;
-        for (let i = 0; i <= 72; i++) {
-          const [px, py, pz] = fn((i / 72) * Math.PI * 2);
-          const p = projectRel(px - lookX, py - lookY, pz - lookZ, basis, camDist, focal, cx, cy);
-          if (!p) { started = false; continue; }
-          if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-          else ctx.lineTo(p.x, p.y);
+      // Ultra-delicate faded horizon meridian rings (hidden during GPU cutaway or cinema mode)
+      if (!hasGpuOrb || (!state.cosmosCutaway && !state.cinemaMode)) {
+        ctx.strokeStyle = `rgba(238, 194, 124, ${(alpha * (hasGpuOrb ? 0.14 : 0.24)).toFixed(3)})`;
+        ctx.lineWidth = 0.75;
+        const planes = [
+          (a) => [Math.cos(a) * R, 0, Math.sin(a) * R],
+          (a) => [Math.cos(a) * R, Math.sin(a) * R, 0],
+          (a) => [0, Math.cos(a) * R, Math.sin(a) * R]
+        ];
+        for (const fn of planes) {
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= 72; i++) {
+            const [px, py, pz] = fn((i / 72) * Math.PI * 2);
+            const p = projectRel(px - lookX, py - lookY, pz - lookZ, basis, camDist, focal, cx, cy);
+            if (!p) { started = false; continue; }
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
       }
       ctx.restore();
     }
@@ -8994,6 +9351,34 @@
           btn.classList.add('text-[var(--muted-foreground)]');
         }
       });
+      syncCosmosOrbBar();
+    }
+
+    let _lastOrbBarVis = false;
+    function syncCosmosOrbBar() {
+      const bar = document.getElementById('cosmos-orb-bar');
+      if (!bar) return;
+      const show = state.logScale >= 9.25 && !state.cinemaMode && !state.zenMode && !VastJourney.active && !state.focusedPlanet;
+      if (show !== _lastOrbBarVis) {
+        bar.classList.toggle('hidden', !show);
+        _lastOrbBarVis = show;
+      }
+      const legend = document.getElementById('orb-epoch-legend');
+      if (legend) {
+        legend.classList.toggle('hidden', !(state.cosmosOrbMode === 2 || state.cosmosCutaway));
+      }
+      document.querySelectorAll('.orb-mode-btn').forEach(btn => {
+        const active = Number(btn.dataset.orbMode) === state.cosmosOrbMode;
+        btn.className = active
+          ? 'orb-mode-btn px-2 py-0.5 text-[11px] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition whitespace-nowrap'
+          : 'orb-mode-btn px-2 py-0.5 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.06] transition whitespace-nowrap';
+      });
+      const cutBtn = document.getElementById('btn-orb-cutaway');
+      if (cutBtn) {
+        cutBtn.className = state.cosmosCutaway
+          ? 'px-2 py-0.5 rounded-lg border border-[var(--primary)]/80 bg-[var(--primary)]/20 text-[var(--primary)] font-medium transition whitespace-nowrap'
+          : 'px-2 py-0.5 rounded-lg border border-[var(--border)]/80 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--foreground)]/[0.08] transition whitespace-nowrap';
+      }
     }
 
     // Real astrophysical parameters for curated stars (T_eff K, Mass M☉, Radius R☉, Lum L☉, m_V, M_V, Age, Constellation, Stage)
@@ -10658,6 +11043,7 @@
       insp.classList.toggle('hidden', on || !state.inspectorOpen);
       openInsp.classList.toggle('hidden', on || state.inspectorOpen);
       if (planetBar) planetBar.classList.toggle('hidden', on || !state.focusedPlanet);
+      syncCosmosOrbBar();
       exitBtn.classList.toggle('hidden', !on || state.zenMode);
     }
 
@@ -11017,6 +11403,50 @@
           ? 'w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--primary)]/15 text-[var(--foreground)] hover:bg-[var(--primary)]/25 transition'
           : 'w-full px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between bg-[var(--foreground)]/[0.04] text-[var(--muted-foreground)] hover:bg-[var(--foreground)]/[0.08] transition';
         SpaceAudio.playSelect(state.showConstellations ? 540 : 380);
+      });
+    }
+    document.querySelectorAll('.orb-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.cosmosOrbMode = Number(btn.dataset.orbMode) || 0;
+        syncCosmosOrbBar();
+        SpaceAudio.playSelect(460 + state.cosmosOrbMode * 90);
+      });
+    });
+    const btnOrbCutaway = document.getElementById('btn-orb-cutaway');
+    if (btnOrbCutaway) {
+      btnOrbCutaway.addEventListener('click', () => {
+        state.cosmosCutaway = !state.cosmosCutaway;
+        if (state.cosmosCutaway) {
+          // Ensure camera looks squarely into the (+x, +y, +z) removed octant so cutaway reads dramatically immediately!
+          const curBasis = getCameraBasis(state.yaw, state.pitch);
+          const camX = -curBasis.fx, camY = -curBasis.fy, camZ = -curBasis.fz;
+          if (camX <= 0.12 || camY <= 0.08 || camZ <= 0.12) {
+            state.targetYaw = 0.78;
+            state.targetPitch = 0.44;
+          }
+        }
+        syncCosmosOrbBar();
+        SpaceAudio.playSelect(state.cosmosCutaway ? 620 : 400);
+      });
+    }
+    const btnGotoCosmosOrb = document.getElementById('btn-goto-cosmos-orb');
+    if (btnGotoCosmosOrb) {
+      btnGotoCosmosOrb.addEventListener('click', () => {
+        skyBandMenu.classList.add('hidden');
+        exitPlanetOrbit(false);
+        const cmb = CATALOG_MAP.get('cmb-horizon') || CATALOG_MAP.get('sol');
+        state.cosmosCutaway = true;
+        state.showWeb = true;
+        state.targetYaw = 0.78;
+        state.targetPitch = 0.44;
+        state.freeOffset = { x: 0, y: 0, z: 0 };
+        if (cmb) {
+          warpToObject(cmb, 10.72);
+        } else {
+          state.targetLogScale = 10.72;
+        }
+        syncToggleStyles();
+        syncCosmosOrbBar();
       });
     }
     document.addEventListener('click', (e) => {
