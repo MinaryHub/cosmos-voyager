@@ -346,6 +346,8 @@ async function buildBrightStars() {
     ]);
   }
 
+  addMissingBrightStars(items);
+
   const payload = {
     source: 'CDS SIMBAD / Hipparcos / Gaia (Naked-Eye & Nearby Stars)',
     updated: new Date().toISOString().slice(0, 10),
@@ -428,6 +430,21 @@ function writeGalaxies3D(items) {
   console.log(`  -> Wrote ${outPath}: ${items.length} real 3D galaxies & quasars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
 }
 
+// Naked-eye doubles that SIMBAD lists without a parallax on the combined entry (Hipparcos values)
+function addMissingBrightStars(items) {
+  const rows = [
+    ['alf Cru', 186.6496, -63.0991, 322, 0.76, 'B0.5IV', -35.8, -14.9],
+    ['del Vel', 131.1759, -54.7088, 80.6, 1.95, 'A1Va', 28.8, -104.1],
+    ['gam Leo', 154.9931, 19.8415, 130, 2.01, 'K1III', 304.3, -154.3],
+    ['alf Her', 258.6619, 14.3903, 360, 3.06, 'M5Ib', -7.3, 36.1],
+    ['gam CrB', 235.6857, 26.2956, 146, 3.84, 'B9V', -112.2, 48.6],
+    ['eta UMi', 244.3761, 75.7553, 97, 4.95, 'F0V', -91.2, 258.2]
+  ];
+  const known = new Set(items.map((s) => s[0]));
+  for (const row of rows) if (!known.has(row[0])) items.push(row);
+  items.sort((a, b) => (a[4] ?? 99) - (b[4] ?? 99));
+}
+
 // Re-derive distances from the committed JSON (no network)
 function refineOffline() {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8'));
@@ -447,6 +464,11 @@ function refineOffline() {
     const d = ly === 8500 ? exoticDistance(id, kind, ra, dec) : { ly, q: ly > 3e6 ? Q_REDSHIFT : Q_MEASURED };
     return [id, kind, ra, dec, Math.round(d.ly), sp, d.q];
   }));
+
+  const stars = read('bright-stars.json');
+  addMissingBrightStars(stars.items);
+  stars.count = stars.items.length;
+  fs.writeFileSync(path.join(DATA_DIR, 'bright-stars.json'), JSON.stringify(stars));
 
   const gal = read('galaxies-3d.json');
   if (!gal.refined) {

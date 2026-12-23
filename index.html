@@ -685,6 +685,9 @@
 
           <!-- Time Rate Selector Strip (Hidden by default on mobile; toggled by '배속 ▾'; always visible on desktop!) -->
           <div id="mobile-time-rates" class="hidden sm:flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap w-full sm:w-auto pt-1 sm:pt-0 sm:order-2">
+            <button data-rate="0.0000000316881" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">실시간</button>
+            <button data-rate="0.0000380256" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">20분/s</button>
+            <button data-rate="0.0027379" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1일/s</button>
             <button data-rate="0.083333" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1개월/s</button>
             <button data-rate="1" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1년/s</button>
             <button data-rate="10000" class="time-rate-btn px-2 sm:px-1.5 py-1 sm:py-0.5 rounded text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">1만년/s</button>
@@ -757,6 +760,8 @@
     const DEG = Math.PI / 180;
 
     // Equatorial (RA in hours, Dec in degrees, distance in light-years) -> 3D Cartesian (ly)
+    // Frame: +x = RA 0h, +y = celestial north, +z = RA 18h. It is right-handed, like the camera basis, so seen from
+    // home RA grows to the LEFT and every constellation, spiral arm and orbit has its true handedness.
     function radecToXYZ(raHours, decDeg, distLy) {
       const ra = raHours * 15 * DEG;
       const dec = decDeg * DEG;
@@ -764,9 +769,33 @@
       return {
         x: distLy * cosD * Math.cos(ra),
         y: distLy * Math.sin(dec),
-        z: distLy * cosD * Math.sin(ra)
+        z: -distLy * cosD * Math.sin(ra)
       };
     }
+
+    // Disk orientation from what is measured on the sky. inclDeg: 0 = face-on, 90 = edge-on; >90 when the disk turns
+    // clockwise as seen from Earth. paDeg: position angle (N through E) of the receding side of the major axis.
+    // Returns the {inc, pa} pair used by the renderer, whose axis is the spin axis (right-hand rule).
+    function skyOrient(raHours, decDeg, inclDeg, paDeg) {
+      const a = raHours * 15 * DEG, d = decDeg * DEG, i = inclDeg * DEG, p = paDeg * DEG;
+      const rh = [Math.cos(d) * Math.cos(a), Math.sin(d), -Math.cos(d) * Math.sin(a)];
+      const no = [-Math.sin(d) * Math.cos(a), Math.cos(d), Math.sin(d) * Math.sin(a)];
+      const ea = [-Math.sin(a), 0, -Math.cos(a)];
+      const m = [0, 1, 2].map(k => no[k] * Math.cos(p) + ea[k] * Math.sin(p));
+      const s = [m[1] * rh[2] - m[2] * rh[1], m[2] * rh[0] - m[0] * rh[2], m[0] * rh[1] - m[1] * rh[0]];
+      return axisToOrient([0, 1, 2].map(k => -rh[k] * Math.cos(i) + s[k] * Math.sin(i)));
+    }
+    function axisToOrient(n) {
+      return { inc: Math.max(1e-4, Math.acos(Math.max(-1, Math.min(1, n[1])))), pa: Math.atan2(-n[0], n[2]) || 1e-6 };
+    }
+
+    // [inclination, position angle of the receding major axis] from HI / optical kinematics and photometry
+    const REAL_DISK_ORIENTATION = {
+      'm31': [77, 35], 'm33': [126, 202], 'lmc': [145, 139], 'smc': [64, 60], 'm51': [22, 172], 'm81': [59, 330],
+      'm82': [80, 65], 'm101': [18, 39], 'm83': [24, 225], 'm63': [59, 102], 'm64': [60, 115], 'm104': [84, 90],
+      'ngc253': [76, 232], 'ngc4631': [85, 86], 'ngc1365': [40, 220], 'ngc1300': [35, 280], 'wlm': [74, 174],
+      'ngc6822': [60, 115], 'cartwheel': [41, 142], 'tadpole': [75, 80]
+    };
 
     function dist3D(a, b) {
       const dx = a.x - b.x;
@@ -1173,7 +1202,7 @@
       {
         id: 'milky-way', code: 'MW / 우리 은하', kr: '우리 은하', en: 'Milky Way Galaxy', cat: 'galaxy', morph: 'SB',
         ra: 17.761, dec: -29.008, dist: 26670, type: 'SBbc 막대나선은하', sizeText: '직경 105,700 ly (2~4천억 별)',
-        radiusLy: 53000, redshift: '현재 은하', inc: 1.0973, pa: 1.7952, // axis = true Galactic North Pole (RA 12h51m, Dec +27.13°): Sun lies in the disk
+        radiusLy: 53000, redshift: '현재 은하', inc: 2.04429, pa: -1.79532, // spin axis = South Galactic Pole (the Galaxy turns clockwise seen from the north)
         desc: '태양계가 속한 막대나선은하로 페르세우스 팔, 방패-센타우루스 팔, 궁수자리 팔, 오리온 지류에 수천억 개의 별이 회전하고 있습니다.'
       },
       {
@@ -1535,14 +1564,16 @@
 
     function addCatalogItem(raw) {
       const pos = radecToXYZ(raw.ra, raw.dec, raw.dist);
+      const known = REAL_DISK_ORIENTATION[raw.id];
+      const orient = known ? skyOrient(raw.ra, raw.dec, known[0], known[1]) : raw;
       const item = {
         ...raw,
         x: pos.x,
         y: pos.y,
         z: pos.z,
         color: getObjectColor(raw),
-        inc: raw.inc !== undefined ? raw.inc : ((hashString(raw.id) % 100) / 100) * 1.4,
-        pa: raw.pa !== undefined ? raw.pa : ((hashString(raw.id + 'p') % 100) / 100) * Math.PI
+        inc: orient.inc !== undefined ? orient.inc : 0.05 + ((hashString(raw.id) % 100) / 100) * 1.4,
+        pa: orient.pa !== undefined ? orient.pa : ((hashString(raw.id + 'p') % 100) / 100) * Math.PI
       };
       CATALOG.push(item);
       CATALOG_MAP.set(item.id, item);
@@ -1944,48 +1975,58 @@
     }
 
     // Real 3D Constellation Lines (Hipparcos/Gaia RA/Dec/Dist in ly — visibly warp in 3D as you travel to Sirius/Vega!)
-    const CONSTELLATIONS_3D = [
-      {
-        kr: '오리온자리',
-        raw: [[5.919, 7.407, 548], [5.419, 6.350, 250], [5.533, -0.299, 1200], [5.603, -1.202, 2000], [5.679, -1.943, 1260], [5.796, -9.670, 650], [5.242, -8.202, 860]],
-        edges: [[0, 1], [0, 4], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [5, 6]]
-      },
-      {
-        kr: '북두칠성 (큰곰자리)',
-        raw: [[11.062, 61.751, 123], [11.031, 56.382, 79.7], [11.897, 53.695, 83.2], [12.257, 57.033, 80.5], [12.900, 55.960, 82.6], [13.399, 54.925, 82.9], [13.792, 49.313, 104]],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6]]
-      },
-      {
-        kr: '카시오페이아',
-        raw: [[0.153, 59.150, 54.7], [0.675, 56.537, 228], [0.945, 60.717, 550], [1.430, 60.235, 99.4], [1.906, 63.670, 410]],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4]]
-      },
-      {
-        kr: '남십자자리',
-        raw: [[12.443, -63.099, 321], [12.795, -59.689, 280], [12.519, -57.113, 88.6], [12.252, -58.749, 345]],
-        edges: [[0, 2], [1, 3]]
-      },
-      {
-        kr: '전갈자리',
-        raw: [[16.091, -19.805, 404], [16.006, -22.622, 444], [16.490, -26.432, 550], [16.836, -34.293, 63.7], [17.560, -37.104, 570]],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4]]
-      },
-      {
-        kr: '백조자리',
-        raw: [[20.691, 45.280, 2615], [20.370, 40.257, 1800], [20.770, 33.970, 72.7], [19.750, 45.131, 165], [19.512, 27.960, 430]],
-        edges: [[0, 1], [1, 4], [2, 1], [1, 3]]
-      },
-      {
-        kr: '거문고자리',
-        raw: [[18.616, 38.784, 25.04], [18.739, 39.670, 162], [18.746, 37.605, 154], [18.835, 33.363, 960], [18.982, 32.690, 620]],
-        edges: [[0, 1], [1, 2], [0, 2], [2, 3], [3, 4], [4, 2]]
-      },
-      {
-        kr: '사자자리',
-        raw: [[10.139, 11.967, 79.3], [10.123, 16.763, 1270], [10.333, 19.842, 130], [11.235, 20.524, 58.4], [11.818, 14.572, 35.9]],
-        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]]
-      }
-    ].map(c => ({ kr: c.kr, stars: c.raw.map(([ra, dec, d]) => radecToXYZ(ra, dec, d)), edges: c.edges }));
+    // Figures are chains of Bayer names resolved against the star catalogue, so every line ends on a real star.
+    const CONSTELLATION_FIGURES = [
+      ['오리온자리', 'Ori', 'alf gam del eps zet alf|gam lam alf|del bet|zet kap bet|gam pi.03 pi.04 pi.05|pi.03 pi.02'],
+      ['북두칠성 (큰곰자리)', 'UMa', 'eta zet01 eps del alf bet gam del'],
+      ['작은곰자리', 'UMi', 'alf del eps zet bet gam eta zet'],
+      ['카시오페이아자리', 'Cas', 'bet alf gam del eps'],
+      ['남십자자리', 'Cru', 'alf gam|bet del'],
+      ['전갈자리', 'Sco', 'bet01 del alf tau eps mu.01 zet02 eta tet iot01 kap lam|del pi.'],
+      ['백조자리', 'Cyg', 'alf gam eta bet01|zet eps gam del iot kap'],
+      ['거문고자리', 'Lyr', 'alf zet01 bet gam del02 zet01'],
+      ['독수리자리', 'Aql', 'bet alf gam|alf del lam|del zet|del eta tet'],
+      ['사자자리', 'Leo', 'alf eta gam zet mu. eps|gam del bet tet alf|del tet'],
+      ['큰개자리', 'CMa', 'bet alf omi02 del eta|del eps'],
+      ['작은개자리', 'CMi', 'alf bet'],
+      ['황소자리', 'Tau', 'zet alf tet02 gam del eps bet|gam lam omi'],
+      ['쌍둥이자리', 'Gem', 'alf tau eps mu. eta|bet ups del zet gam|tau ups'],
+      ['마차부자리', 'Aur', 'alf bet tet iot eta alf'],
+      ['페르세우스자리', 'Per', 'eta gam alf del eps ksi zet omi|alf kap bet rho'],
+      ['안드로메다자리', 'And', 'alf del bet gam01|bet mu. nu.'],
+      ['페가수스자리', 'Peg', 'alf bet eta|alf gam|alf zet tet eps'],
+      ['처녀자리', 'Vir', 'bet eta gam del eps|gam tet alf|del zet'],
+      ['목동자리', 'Boo', 'alf eps del bet gam rho alf eta|alf zet'],
+      ['북쪽왕관자리', 'CrB', 'tet bet alf gam del eps iot'],
+      ['궁수자리', 'Sgr', 'gam02 eps zet phi del gam02|phi lam del eps|phi sig tau zet|lam mu.'],
+      ['염소자리', 'Cap', 'alf02 bet01 psi ome zet gam del tet alf02'],
+      ['물병자리', 'Aqr', 'eps bet alf gam zet eta|alf tet lam|lam tau del'],
+      ['양자리', 'Ari', '41 alf bet gam02'],
+      ['천칭자리', 'Lib', 'sig alf02 bet gam|alf02 gam'],
+      ['센타우루스자리', 'Cen', 'alf bet eps zet mu. nu. tet|zet gam del|eps gam|nu. eta kap'],
+      ['용골자리', 'Car', 'alf bet ome tet ups iot eps'],
+      ['카시오페이아 옆 케페우스자리', 'Cep', 'alf bet gam iot zet alf|iot bet']
+    ].map(([kr, con, spec]) => ({ kr: kr.replace('카시오페이아 옆 ', ''), con, chains: spec.split('|').map(c => c.split(' ')) }));
+    let CONSTELLATIONS_3D = [];
+    function buildConstellationFigures(starPos) {
+      CONSTELLATIONS_3D = CONSTELLATION_FIGURES.map(f => {
+        const stars = [], index = new Map(), edges = [];
+        const vertex = (name) => {
+          if (index.has(name)) return index.get(name);
+          const s = starPos.get(`${name} ${f.con}`) || starPos.get(`${name}. ${f.con}`) || starPos.get(`${name}01 ${f.con}`) || starPos.get(`${name}02 ${f.con}`);
+          index.set(name, s ? stars.push(s) - 1 : -1);
+          return index.get(name);
+        };
+        f.chains.forEach(ch => ch.reduce((prev, name) => {
+          const i = vertex(name);
+          if (i < 0) return prev; // skip a missing star, keep the chain connected
+          if (prev >= 0) edges.push([prev, i]);
+          return i;
+        }, -1));
+        f.missing = [...index].filter(([, i]) => i < 0).map(([n]) => n);
+        return { kr: f.kr, stars, edges, missing: f.missing };
+      }).filter(c => c.edges.length > 0);
+    }
 
     // Deterministic Solar System Main Asteroid Belt & Kuiper Belt particles
     const SOL_ASTEROID_BELT = (() => {
@@ -2727,11 +2768,178 @@
     };
 
     function solveKepler(M, e) {
-      let E = M;
-      for (let i = 0; i < 5; i++) {
-        E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+      M = M % (Math.PI * 2);
+      if (M > Math.PI) M -= Math.PI * 2; else if (M < -Math.PI) M += Math.PI * 2;
+      let E = e > 0.7 ? (M < 0 ? -Math.PI : Math.PI) : M + e * Math.sin(M);
+      for (let i = 0; i < 14; i++) {
+        const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+        E -= dE;
+        if (Math.abs(dE) < 1e-10) break;
       }
       return E;
+    }
+
+    // -------------------------------------------------------------------------
+    // Solar-system ephemeris: simYears = 0 is the moment the page was opened
+    // -------------------------------------------------------------------------
+    const EPOCH_MS = Date.now();
+    const NOW_YEAR = 1970 + EPOCH_MS / 31556952000;
+    const EPOCH_J2000_DAYS = EPOCH_MS / 86400000 - 10957.5; // days since 2000-01-01 12:00
+    const j2000Days = (simYears) => EPOCH_J2000_DAYS + simYears * 365.25;
+    const OBLIQUITY = 23.4392911 * DEG;
+    const COS_OBL = Math.cos(OBLIQUITY), SIN_OBL = Math.sin(OBLIQUITY);
+    const eclipticToWorld = (x, y, z) => ({ x, y: y * SIN_OBL + z * COS_OBL, z: -(y * COS_OBL - z * SIN_OBL) });
+    const ECLIPTIC_NORTH = eclipticToWorld(0, 0, 1);
+    // JPL approximate elements (Standish), J2000 ecliptic: [a AU, e, I°, L°, ϖ°, Ω°] and their rates per Julian century.
+    // Accurate to arcminutes for 1800–2050; outside ±3,000 years the slow terms are frozen and only the motion continues.
+    const JPL_ELEMENTS = {
+      '수성': [[0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593], [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081]],
+      '금성': [[0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255], [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418]],
+      '지구': [[1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0], [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0]],
+      '화성': [[1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891], [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343]],
+      '목성': [[5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]],
+      '토성': [[9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794]],
+      '천왕성': [[19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503], [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589]],
+      '해왕성': [[30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664]],
+      '명왕성': [[39.48211675, 0.24882730, 17.14001206, 238.92903833, 224.06891629, 110.30393684], [-0.00031596, 0.00005170, 0.00004818, 145.20780515, -0.04062942, -0.01183482]]
+    };
+    // Orbit of a planet as an in-plane basis: position = a[(cosE − e)P + √(1−e²) sinE Q]
+    const ORBIT_CACHE = new Map();
+    function planeBasis(incRad, nodeRad, argRad) {
+      const cO = Math.cos(nodeRad), sO = Math.sin(nodeRad), cw = Math.cos(argRad), sw = Math.sin(argRad), cI = Math.cos(incRad), sI = Math.sin(incRad);
+      return {
+        P: eclipticToWorld(cw * cO - sw * sO * cI, cw * sO + sw * cO * cI, sw * sI),
+        Q: eclipticToWorld(-sw * cO - cw * sO * cI, -sw * sO + cw * cO * cI, cw * sI)
+      };
+    }
+    function planetOrbit(star, pl, idx, simYears) {
+      const key = star.id + ':' + (pl.jplId || pl.name) + ':' + idx;
+      let o = ORBIT_CACHE.get(key);
+      const el = star.id === 'sol' ? JPL_ELEMENTS[pl.name] : null;
+      if (el) {
+        const T = j2000Days(simYears) / 36525;
+        const Ts = Math.max(-30, Math.min(30, T));
+        if (!o || Math.abs(o.Ts - Ts) > 0.02) {
+          const v = (k) => el[0][k] + el[1][k] * Ts;
+          o = planeBasis(v(2) * DEG, v(5) * DEG, (v(4) - v(5)) * DEG);
+          Object.assign(o, { Ts, aAU: v(0), e: v(1), peri: v(4), periodYr: 36000 / el[1][3] * 1.0 });
+          ORBIT_CACHE.set(key, o);
+        }
+        o.M = ((el[0][3] + el[1][3] * T - o.peri) % 360) * DEG;
+        o.r = pl.r;
+        return o;
+      }
+      if (!o) {
+        const starUnitR = getStarOrbitRadiusUnits(star);
+        // Ensure procedural exoplanets around giant/supergiant stars orbit safely outside the star's photosphere
+        const rr = (!star.planets && starUnitR > 0.25) ? Math.max(pl.r, starUnitR * 1.55 + idx * 0.55) : pl.r;
+        const inc = (pl.incDeg || 0) * DEG;
+        if (star.id === 'sol') o = planeBasis(inc, (pl.nodeDeg !== undefined ? pl.nodeDeg : (hashString(key) % 360)) * DEG, (pl.argDeg || 0) * DEG);
+        else o = { P: { x: 1, y: 0, z: 0 }, Q: { x: 0, y: Math.sin(inc), z: -Math.cos(inc) } };
+        o.e = pl.ecc || 0.03;
+        o.r = rr;
+        o.aAU = pl.aAU || null;
+        o.periodYr = pl.periodYr || (pl.speed ? (1.0 / pl.speed) : Math.pow(rr, 1.5));
+        ORBIT_CACHE.set(key, o);
+      }
+      if (pl.maDeg !== undefined && pl.elEpochJD) o.M = (pl.maDeg * DEG + (j2000Days(simYears) - (pl.elEpochJD - 2451545)) / 365.25 / o.periodYr * Math.PI * 2) % (Math.PI * 2);
+      else o.M = ((pl.phase !== undefined ? pl.phase : idx * 1.45) + (simYears / o.periodYr) * Math.PI * 2) % (Math.PI * 2);
+      return o;
+    }
+    // Offset from the star for eccentric anomaly E, for semi-major axis `a` in any unit
+    function orbitPoint(o, a, E) {
+      const u = a * (Math.cos(E) - o.e), w = a * Math.sqrt(1 - o.e * o.e) * Math.sin(E);
+      return { x: u * o.P.x + w * o.Q.x, y: u * o.P.y + w * o.Q.y, z: u * o.P.z + w * o.Q.z };
+    }
+    // True heliocentric position in AU (not the compressed display radius)
+    function helioAU(name, simYears) {
+      const sol = CATALOG_MAP.get('sol');
+      const idx = sol.planets.findIndex(p => p.name === name || p.jplId === name);
+      if (idx < 0) return null;
+      const o = planetOrbit(sol, sol.planets[idx], idx, simYears);
+      if (!o.aAU) return null;
+      const E = solveKepler(o.M, o.e);
+      const p = orbitPoint(o, o.aAU, E);
+      p.r = o.aAU * (1 - o.e * Math.cos(E));
+      p.v = 29.7847 * Math.sqrt(Math.max(0, 2 / p.r - 1 / o.aAU)); // vis-viva, km/s
+      p.o = o;
+      return p;
+    }
+    // Geocentric Moon (Meeus, main terms; ~0.3°): unit direction and distance in km
+    function moonGeocentric(simYears) {
+      const T = Math.max(-100, Math.min(100, j2000Days(simYears) / 36525)), d = T * 36525;
+      const Lp = (218.3164 + 13.17639648 * d) * DEG, D = (297.8502 + 12.19074912 * d) * DEG, M = (357.5291 + 0.98560028 * d) * DEG;
+      const Mp = (134.9634 + 13.06499295 * d) * DEG, F = (93.2721 + 13.22935024 * d) * DEG;
+      const s = Math.sin, c = Math.cos;
+      const lon = Lp - 1.397 * T * DEG + DEG * (6.289 * s(Mp) + 1.274 * s(2 * D - Mp) + 0.658 * s(2 * D) + 0.214 * s(2 * Mp) - 0.185 * s(M) - 0.114 * s(2 * F) + 0.059 * s(2 * D - 2 * Mp) + 0.057 * s(2 * D - M - Mp) + 0.053 * s(2 * D + Mp) + 0.046 * s(2 * D - M));
+      const lat = DEG * (5.128 * s(F) + 0.281 * s(Mp + F) + 0.278 * s(Mp - F) + 0.173 * s(2 * D - F));
+      const km = 385001 - 20905 * c(Mp) - 3699 * c(2 * D - Mp) - 2956 * c(2 * D) - 570 * c(2 * Mp);
+      const v = eclipticToWorld(c(lat) * c(lon), c(lat) * s(lon), s(lat));
+      v.km = km;
+      return v;
+    }
+    // IAU rotation: pole [RA°, Dec°], prime meridian W0 + W1·days, mean radius km
+    const IAU_ROTATION = {
+      '태양': [286.13, 63.87, 84.176, 14.1844], '수성': [281.0103, 61.4155, 329.5988, 6.1385108], '금성': [272.76, 67.16, 160.20, -1.4813688],
+      '지구': [0, 90, 190.147, 360.9856235], '달': [269.9949, 66.5392, 38.3213, 13.17635815], '화성': [317.68143, 52.8865, 176.630, 350.89198226],
+      '목성': [268.056595, 64.495303, 284.95, 870.536], '토성': [40.589, 83.537, 38.90, 810.7939024], '천왕성': [257.311, -15.175, 203.81, -501.1600928],
+      '해왕성': [299.33, 42.95, 249.978, 541.1397757], '명왕성': [132.993, -6.163, 302.695, 56.3625225]
+    };
+    const poleVector = (raDeg, decDeg) => radecToXYZ(raDeg / 15, decDeg, 1);
+    // Body-fixed axes in world space: N = pole, X = prime meridian, Y = 90° east
+    function bodyAxes(N, node, wRad) {
+      const c = Math.cos(wRad), s = Math.sin(wRad);
+      const m = { x: N.y * node.z - N.z * node.y, y: N.z * node.x - N.x * node.z, z: N.x * node.y - N.y * node.x };
+      const X = { x: node.x * c + m.x * s, y: node.y * c + m.y * s, z: node.z * c + m.z * s };
+      const Y = { x: m.x * c - node.x * s, y: m.y * c - node.y * s, z: m.z * c - node.z * s };
+      return { X, N, Y };
+    }
+    // Spin shown on screen: the true angle whenever the eye can follow it, otherwise a capped rate in the right direction
+    const SPIN_STATE = new Map();
+    function shownSpin(key, trueDeg, degPerYear) {
+      const rate = state.timePlaying && !state.warp.active ? degPerYear * state.timeRate * state.timeDir : 0;
+      let s = SPIN_STATE.get(key);
+      if (!s) { s = { a: trueDeg % 360, t: state.time }; SPIN_STATE.set(key, s); return s.a * DEG; }
+      const dt = Math.min(0.25, Math.max(0, state.time - s.t));
+      if (dt === 0) return s.a * DEG;
+      s.t = state.time;
+      const cap = 9;
+      if (Math.abs(rate) <= 40) {
+        const err = ((trueDeg - s.a) % 360 + 540) % 360 - 180;
+        s.a += Math.abs(err) < 2 ? err : err * Math.min(1, dt * 2.5);
+      } else s.a += Math.sign(rate) * cap * dt;
+      s.a %= 360;
+      return s.a * DEG;
+    }
+    function solarBodyAxes(name, simYears) {
+      const r = IAU_ROTATION[name];
+      if (!r) return null;
+      const d = j2000Days(simYears);
+      let ra = r[0], dec = r[1], W = r[2] + (r[3] * d) % 360;
+      if (name === '달') {
+        const E1 = (125.045 - 0.0529921 * d) * DEG;
+        ra -= 3.8787 * Math.sin(E1); dec += 1.5419 * Math.cos(E1); W += 3.5610 * Math.sin(E1);
+      }
+      return bodyAxes(poleVector(ra, dec), poleVector(ra + 90, 0), shownSpin(name, W, r[3] * 365.25));
+    }
+    // Everything else: a plausible fixed tilt, spinning prograde
+    function genericBodyAxes(key, tiltRad, degPerSec) {
+      const az = (hashString(key) % 628) / 100;
+      const N = { x: Math.sin(tiltRad) * Math.cos(az), y: Math.cos(tiltRad), z: Math.sin(tiltRad) * Math.sin(az) };
+      let node = { x: N.y, y: -N.x, z: 0 };
+      const l = Math.hypot(node.x, node.y) || 1;
+      node = l < 1e-6 ? { x: 1, y: 0, z: 0 } : { x: node.x / l, y: node.y / l, z: 0 };
+      return bodyAxes(N, node, state.time * degPerSec * DEG);
+    }
+    // Column-major mat3 taking camera-space normals (x right, y up, z to viewer) to body space (y = pole, lon = atan(-z, x))
+    function bodyMatrix(ax, basis) {
+      const row = (v, sgn) => [
+        sgn * (v.x * basis.rx + v.y * basis.ry + v.z * basis.rz),
+        sgn * (v.x * basis.ux + v.y * basis.uy + v.z * basis.uz),
+        -sgn * (v.x * basis.fx + v.y * basis.fy + v.z * basis.fz)
+      ];
+      const a = row(ax.X, 1), b = row(ax.N, 1), c = row(ax.Y, -1);
+      return [a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]];
     }
 
     function rotateAroundAxis(vx, vy, vz, ax, ay, az, angle) {
@@ -2759,8 +2967,64 @@
     const MW_OBJ = CATALOG_MAP.get('milky-way');
     const MW_CENTER = { x: MW_OBJ.x, y: MW_OBJ.y, z: MW_OBJ.z };
     const MW_AXIS = getGalaxyAxis(MW_OBJ);
+    // Galactic coordinate axes: U → galactic centre (l=0), V → direction of rotation (l=90°), N → north galactic pole
+    const MW_NORTH = { x: -MW_AXIS.x, y: -MW_AXIS.y, z: -MW_AXIS.z };
+    const MW_U = (() => {
+      const l = Math.hypot(MW_CENTER.x, MW_CENTER.y, MW_CENTER.z);
+      const u = [MW_CENTER.x / l, MW_CENTER.y / l, MW_CENTER.z / l];
+      const d = u[0] * MW_NORTH.x + u[1] * MW_NORTH.y + u[2] * MW_NORTH.z;
+      const w = [u[0] - d * MW_NORTH.x, u[1] - d * MW_NORTH.y, u[2] - d * MW_NORTH.z];
+      const wl = Math.hypot(w[0], w[1], w[2]);
+      return { x: w[0] / wl, y: w[1] / wl, z: w[2] / wl };
+    })();
+    const MW_V = {
+      x: MW_NORTH.y * MW_U.z - MW_NORTH.z * MW_U.y,
+      y: MW_NORTH.z * MW_U.x - MW_NORTH.x * MW_U.z,
+      z: MW_NORTH.x * MW_U.y - MW_NORTH.y * MW_U.x
+    };
+    const fromGalactic = (u, v, n) => ({
+      x: u * MW_U.x + v * MW_V.x + n * MW_NORTH.x,
+      y: u * MW_U.y + v * MW_V.y + n * MW_NORTH.y,
+      z: u * MW_U.z + v * MW_V.z + n * MW_NORTH.z
+    });
+    // Orbit poles of the satellites (from their measured 3D space velocities)
+    const LMC_ORBIT_POLE = fromGalactic(-0.984, 0.116, -0.135);
+    const SGR_ORBIT_POLE = fromGalactic(0.051, -0.969, -0.243);
+    // Everything within ~3,000 ly shares the Sun's orbit; measured proper motions are relative to exactly this frame
+    const SUN_GALACTIC_R = Math.hypot(MW_CENTER.x, MW_CENTER.y, MW_CENTER.z);
+    const SUN_OMEGA = 220 * KM_S_TO_LY_YR / Math.sqrt(SUN_GALACTIC_R * SUN_GALACTIC_R + 2800 * 2800);
+    const LOCAL_FRAME_LY = 3000;
+    const EPICYCLE_KAPPA = (Math.PI * 2) / 1.5e8;
+    const peculiarDriftYears = (t) => Math.abs(EPICYCLE_KAPPA * t) < 1e-4 ? t : Math.sin(EPICYCLE_KAPPA * t) / EPICYCLE_KAPPA;
+    // World vector → frame co-rotating with the Sun's neighbourhood (where catalogue star positions are constant)
+    function toLocalFrame(v, tYears) {
+      return Math.abs(tYears) < 1e-6 ? v : rotateAroundAxis(v.x, v.y, v.z, MW_AXIS.x, MW_AXIS.y, MW_AXIS.z, -SUN_OMEGA * tYears);
+    }
+    function localFrameView(look, basis, tYears) {
+      const s = getDynamicPos(CATALOG_MAP.get('sol'), tYears);
+      const l = toLocalFrame({ x: look.x - s.x, y: look.y - s.y, z: look.z - s.z }, tYears);
+      const f = toLocalFrame({ x: basis.fx, y: basis.fy, z: basis.fz }, tYears);
+      const q = toLocalFrame({ x: basis.rx, y: basis.ry, z: basis.rz }, tYears);
+      const u = toLocalFrame({ x: basis.ux, y: basis.uy, z: basis.uz }, tYears);
+      return { look: l, basis: { fx: f.x, fy: f.y, fz: f.z, rx: q.x, ry: q.y, rz: q.z, ux: u.x, uy: u.y, uz: u.z } };
+    }
     const M31_OBJ = CATALOG_MAP.get('m31');
     const GA_OBJ = CATALOG_MAP.get('great-attractor');
+
+    // Space velocity (ly/yr, relative to the Sun) from proper motion (mas/yr), radial velocity (km/s) and distance
+    function spaceVelocity(raHours, decDeg, distLy, pmRA, pmDec, rv) {
+      const a = raHours * 15 * DEG, d = decDeg * DEG;
+      const cA = Math.cos(a), sA = Math.sin(a), cD = Math.cos(d), sD = Math.sin(d);
+      const k = 4.74047e-3 * distLy / 3.26156;
+      let t1 = pmRA * k, t2 = pmDec * k;
+      const vt = Math.hypot(t1, t2);
+      if (vt > 900) { t1 *= 900 / vt; t2 *= 900 / vt; } // an overestimated distance, not a real speed
+      return {
+        vx: (rv * cD * cA - t1 * sA - t2 * sD * cA) * KM_S_TO_LY_YR,
+        vy: (rv * sD + t2 * cD) * KM_S_TO_LY_YR,
+        vz: (-rv * cD * sA - t1 * cA + t2 * sD * sA) * KM_S_TO_LY_YR
+      };
+    }
 
     // Precompute 3D space velocity relative to Sun (in ly/yr) for stars/nebulae
     const STELLAR_VEL_CACHE = new Map();
@@ -2773,9 +3037,9 @@
       const cosA = Math.cos(ra), sinA = Math.sin(ra);
 
       // Local spherical basis vectors at (ra, dec)
-      const rx = cosD * cosA, ry = sinD, rz = cosD * sinA;
-      const eax = -sinA, eay = 0, eaz = cosA;
-      const edx = -sinD * cosA, edy = cosD, edz = -sinD * sinA;
+      const rx = cosD * cosA, ry = sinD, rz = -cosD * sinA;
+      const eax = -sinA, eay = 0, eaz = -cosA;
+      const edx = -sinD * cosA, edy = cosD, edz = sinD * sinA;
 
       let vKmX, vKmY, vKmZ, unbound = false;
       if (k) {
@@ -2788,13 +3052,8 @@
         vKmZ = vr * rz + vRA * eaz + vDec * edz;
         unbound = !!k.unbound;
       } else {
-        const rng = mulberry32(hashString('vel-' + obj.id));
-        const vr = (rng() - 0.5) * 48;
-        const vRA = (rng() - 0.5) * 42;
-        const vDec = (rng() - 0.5) * 32;
-        vKmX = vr * rx + vRA * eax + vDec * edx;
-        vKmY = vr * ry + vRA * eay + vDec * edy;
-        vKmZ = vr * rz + vRA * eaz + vDec * edz;
+        // No measured space motion: keep it on a plain circular orbit instead of inventing one
+        vKmX = 0; vKmY = 0; vKmZ = 0;
       }
       const res = {
         vx: vKmX * KM_S_TO_LY_YR,
@@ -2821,14 +3080,13 @@
     function getAndromedaSeparationFactor(tYears) {
       const tGyr = tYears / 1e9;
       if (tGyr < 0) {
-        // Rewinding into the past: Andromeda was farther away (slowing down at turnaround ~5 Gyr ago, then Hubble contraction)
-        const base = 1 - tGyr * 0.045;
-        return Math.max(0.15, base * Math.pow(getCosmicScaleFactor(tYears), 0.55));
+        // Rewinding: receding from 110 km/s infall today, through turnaround ~5 Gyr ago, back to the crowded early universe
+        return Math.max(0.1, 1 - tGyr * 0.1446 - tGyr * tGyr * 0.01446);
       }
       if (tGyr < 4.5) {
         // Mutual gravitational acceleration toward first passage at +4.5 Gyr
         const u = tGyr / 4.5;
-        return Math.max(0.035, 1 - 0.35 * u - 0.615 * u * u);
+        return Math.max(0.035, 1 - 0.651 * u - 0.314 * u * u); // starts at the measured 110 km/s
       }
       // Post-collision tidal bounce & damped coalescence into Milkomeda by +6.5 Gyr
       const dt = tGyr - 4.5;
@@ -2868,19 +3126,21 @@
       const distFromMW = Math.hypot(dxMW, dyMW, dzMW);
 
       if ((obj.cat === 'star' || obj.cat === 'nebula' || obj.id === 'cygx1') && distFromMW < 110000) {
-        const omegaSun = (Math.PI * 2) / GALACTIC_YEAR_YR;
+        const omegaSun = SUN_OMEGA;
+        const isLocal = (obj.dist || 0) < LOCAL_FRAME_LY;
         // Flat rotation curve around Sgr A*
         const vc = 220 * (distFromMW / Math.sqrt(distFromMW * distFromMW + 2800 * 2800));
-        const omega = distFromMW > 10 ? (vc * KM_S_TO_LY_YR) / distFromMW : omegaSun;
+        const omega = !isLocal && distFromMW > 10 ? (vc * KM_S_TO_LY_YR) / distFromMW : omegaSun;
 
         // For short timescales (< 1 Myr), keep local star cluster orbiting with Sun + exact Gaia relative velocity
         // For long timescales, differential rotation shears the galactic disk realistically
         const rot = rotateAroundAxis(dxMW, dyMW, dzMW, MW_AXIS.x, MW_AXIS.y, MW_AXIS.z, omega * tYears);
 
         // Vertical epicyclic oscillation perpendicular to Galactic disk (~64 Myr period)
-        const zPhase = (hashString(obj.id) % 628) / 100;
-        const zAmp = obj.id === 'sol' ? 220 : 180;
-        const zOsc = zAmp * (Math.sin((Math.PI * 2 * tYears) / 6.4e7 + zPhase) - Math.sin(zPhase));
+        // (the Sun is ~70 ly north of the mid-plane and still climbing at ~7 km/s)
+        const zPhase = isLocal ? 0.31 : (hashString(obj.id) % 628) / 100;
+        const zAmp = isLocal ? 220 : 180;
+        const zOsc = -zAmp * (Math.sin((Math.PI * 2 * tYears) / 6.4e7 + zPhase) - Math.sin(zPhase));
 
         let px = MW_CENTER.x + rot.x + MW_AXIS.x * zOsc;
         let py = MW_CENTER.y + rot.y + MW_AXIS.y * zOsc;
@@ -2895,8 +3155,7 @@
             pz += vel.vz * tYears;
           } else {
             // Epicyclic bound peculiar motion: sin(κt)/κ ≈ t for |t| << 25 Myr (exact Gaia motion!)
-            const kappa = (Math.PI * 2) / 1.5e8;
-            const factor = Math.abs(kappa * tYears) < 1e-4 ? tYears : Math.sin(kappa * tYears) / kappa;
+            const factor = peculiarDriftYears(tYears);
             // Rotate peculiar displacement along galactic orbit frame
             const dp = rotateAroundAxis(vel.vx * factor, vel.vy * factor, vel.vz * factor, MW_AXIS.x, MW_AXIS.y, MW_AXIS.z, omega * tYears);
             px += dp.x;
@@ -2912,9 +3171,7 @@
         const periods = { 'sgr-dwarf': 7.0e8, 'lmc': 1.5e9, 'r136a1': 1.5e9, 'smc': 1.55e9, 'draco-dwarf': 1.9e9 };
         const T = periods[obj.id] || 1.5e9;
         // Polar/tilted satellite orbit around MW center
-        const satAxis = obj.id === 'sgr-dwarf'
-          ? { x: 0.72, y: 0.35, z: -0.60 }
-          : { x: -0.58, y: 0.42, z: 0.69 };
+        const satAxis = obj.id === 'sgr-dwarf' ? SGR_ORBIT_POLE : LMC_ORBIT_POLE;
         const angle = (Math.PI * 2 * tYears) / T;
         const rot = rotateAroundAxis(dxMW, dyMW, dzMW, satAxis.x, satAxis.y, satAxis.z, angle);
         return { x: MW_CENTER.x + rot.x, y: MW_CENTER.y + rot.y, z: MW_CENTER.z + rot.z };
@@ -3015,13 +3272,23 @@
       } else {
         label = `${speedKmS.toFixed(1)} km/s (${radialKmS < -2 ? '접근' : radialKmS > 2 ? '후퇴' : '공전'})`;
       }
+      if ((obj.cat === 'star' || obj.cat === 'nebula') && obj.id !== 'sol' && !obj.parentGalaxy && obj.dist < LOCAL_FRAME_LY && !REAL_KINEMATICS[obj.id]) {
+        label = '태양과 함께 은하 공전 (고유운동 미수록)';
+      }
 
       return { vx, vy, vz, vxRel, vyRel, vzRel, speedKmS, radialKmS, label };
     }
 
     function formatEpoch(tYears) {
-      const yr = 2026 + tYears;
+      const yr = NOW_YEAR + tYears;
       const absT = Math.abs(tYears);
+      // Within a couple of centuries show the calendar date (and the clock when time runs slowly)
+      if (absT < 250) {
+        const d = new Date(EPOCH_MS + tYears * 31557600000);
+        const p2 = (n) => String(n).padStart(2, '0');
+        const day = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+        return Math.abs(state.timeRate) < 0.0015 || !state.timePlaying ? `${day} ${p2(d.getHours())}:${p2(d.getMinutes())}` : day;
+      }
       if (absT < 5000) {
         // Astronomical year numbering: year 0 = 1 BC, year -1 = 2 BC (there is no AD 0)
         const rounded = Math.round(yr);
@@ -3035,10 +3302,12 @@
 
     const TIME_BOUNDS = { min: -1.36e10, max: 2.8e10 };
     const DAY_RATE = 1 / 365.25;
+    const CLOSE_ORBIT_RATE = DAY_RATE / 72;
+    const REALTIME_RATE = 1 / 31557600;
 
     function getRecommendedTimeRate(logScale) {
-      // Close planetary orbit: ~1 day/s so the planet glides gracefully instead of whipping round its star
-      if (state.focusedPlanet) return DAY_RATE;
+      // Close planetary orbit: 20 minutes/s — the planet turns at its true rate, slowly enough to watch
+      if (state.focusedPlanet) return CLOSE_ORBIT_RATE;
       if (logScale < -2.2) return 0.083333; // 1 month/s — see planets & moons orbit smoothly
       if (logScale < 2.6) return 10000;     // 10k yr/s — see real Gaia stellar proper motion
       if (logScale < 5.4) return 10000000;  // 10 Myr/s — see Milky Way spiral rotation
@@ -3050,6 +3319,9 @@
     function formatTimeRate(rate) {
       const r = Math.abs(rate);
       const n = (v) => String(Math.round(v * 10) / 10);
+      if (r < 1e-7) return '실시간';
+      if (r < 1.1e-4) return `${Math.max(1, Math.round(r * 525960))}분/s`;
+      if (r < 0.0025) return `${Math.max(1, Math.round(r * 8766))}시간/s`;
       if (r < 0.02) return `${Math.max(1, Math.round(r * 365.25))}일/s`;
       if (r < 0.9) return `${Math.max(1, Math.round(r * 12))}개월/s`;
       if (r >= 1e8) return `${n(r / 1e8)}억년/s`;
@@ -3066,7 +3338,7 @@
     const MW_SKY_CLOUDS = [];
     {
       const rng = mulberry32(77319);
-      const ax = MW_AXIS.x, ay = MW_AXIS.y, az = MW_AXIS.z;
+      const ax = MW_NORTH.x, ay = MW_NORTH.y, az = MW_NORTH.z;
       // Construct orthonormal basis (u, v) spanning the Galactic plane, with u pointing toward Sagittarius (Galactic Center!)
       const gcLen = Math.hypot(MW_CENTER.x, MW_CENTER.y, MW_CENTER.z) || 1;
       let ux = MW_CENTER.x / gcLen, uy = MW_CENTER.y / gcLen, uz = MW_CENTER.z / gcLen;
@@ -3863,7 +4135,7 @@
       const SKY_FS = PREC + NOISE + SKY_FN + `
         uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
         uniform vec2 uC; uniform float uFocal; uniform float uH; uniform float uPx;
-        uniform float uWarp; uniform float uTime;
+        uniform float uWarp;
         uniform sampler2D uSurveyTex; uniform float uSurveyAmt;
         void main() {
           vec2 p = gl_FragCoord.xy / uPx;
@@ -3872,7 +4144,7 @@
           vec3 col = skyRadiance(d);
           // Real Multi-Wavelength All-Sky Telescope Survey (CDS HiPS2FITS CAR ICRS: East-Left, North-Top)
           if (uSurveyAmt > 0.005) {
-            float raRad = atan(d.z, d.x);
+            float raRad = atan(-d.z, d.x);
             float decRad = asin(clamp(d.y, -1.0, 1.0));
             vec2 suv = vec2(fract(0.5 - raRad / 6.283185307), clamp(0.5 - decRad / 3.141592654, 0.002, 0.998));
             vec3 sc = pow(max(texture2D(uSurveyTex, suv).rgb, 0.0), vec3(2.2)) * 1.18;
@@ -3882,8 +4154,7 @@
           float fwd = clamp(dot(d, uF), 0.0, 1.0);
           col *= mix(vec3(1.0), mix(vec3(1.25, 0.55, 0.40), vec3(0.85, 1.25, 1.65), pow(fwd, 6.0)), uWarp) * (1.0 - 0.55 * uWarp);
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-          col += (hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * (2.2 / 255.0);
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col, 1.0); // dithered when it is scaled up to the screen
         }
       `;
 
@@ -3961,7 +4232,7 @@
       const STAR_VS = PREC + `
         attribute vec3 aDir; attribute vec3 aCol; attribute vec2 aMS;
         uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform vec3 uGU; uniform vec3 uGV; uniform vec3 uGA;
-        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt; uniform float uRealSky;
         varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
         void main() {
           vec3 d = aDir.x * uGU + aDir.y * uGV + aDir.z * uGA;
@@ -3973,7 +4244,8 @@
           float m = aMS.x; float sd = aMS.y;
           float tw = 1.0 + 0.30 * smoothstep(0.30, 0.75, m) * sin(uTime * (1.9 + sd * 4.3) + sd * 61.0) * sin(uTime * (0.7 + sd * 1.7) + sd * 17.0);
           tw *= 1.0 + 0.10 * (1.0 - smoothstep(0.1, 0.4, m)) * sin(uTime * (0.8 + sd * 2.0) + sd * 33.0);
-          vB = 0.095 * exp(m * 3.5) * uAmt * tw;
+          // Catalogue stars are complete to V = 6.5 near the Sun: only the telescopic background stays statistical there
+          vB = 0.095 * exp(m * 3.5) * uAmt * tw * (1.0 - uRealSky * smoothstep(0.17, 0.23, m));
           vCore = 0.55 + 1.15 * m * m;
           vHalo = m > 0.55 ? (3.0 + 20.0 * pow((m - 0.55) / 0.45, 1.6)) : 0.0;
           vSpike = smoothstep(0.74, 0.95, m);
@@ -3982,6 +4254,46 @@
           vHalf = hs;
           vCol = aCol;
           gl_PointSize = hs * 2.0 * uPx;
+        }
+      `;
+      // The real sky: measured stars, each placed in 3D with its absolute magnitude, colour and proper motion.
+      // Apparent magnitude is recomputed from the camera's actual position, so constellations deform and stars
+      // brighten or vanish exactly as they would for a traveller.
+      const REALSTAR_VS = PREC + `
+        attribute vec3 aPos; attribute vec3 aCol; attribute vec4 aVelM;
+        uniform vec3 uCam; uniform float uDrift;
+        uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
+        uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt;
+        varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
+        void cull() { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vB = 0.0; vCol = vec3(0.0); vHalf = 1.0; vCore = 1.0; vHalo = 0.0; vSpike = 0.0; }
+        void main() {
+          vec3 v = aPos + aVelM.xyz * uDrift - uCam;
+          float d = length(v);
+          if (d < 0.02) { cull(); return; } // the star being visited is drawn as a resolved body
+          vec3 n = v / d;
+          float cz = dot(n, uF);
+          float V = aVelM.w + 2.1714724 * log(d) - 7.567; // M + 5 log10(d / 10 pc)
+          float m = min((8.6 - V) / 10.1, 1.12);
+          if (cz < 0.03 || m <= 0.0) { cull(); return; }
+          float sx = uC.x + dot(n, uR) / cz * uFocal;
+          float sy = uC.y - dot(n, uU) / cz * uFocal;
+          if (sx < -60.0 || sx > uView.x + 60.0 || sy < -60.0 || sy > uView.y + 60.0) { cull(); return; }
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
+          vB = 0.115 * exp(m * 3.5) * uAmt;
+          vCore = 0.58 + 1.15 * m * m;
+          vHalo = m > 0.55 ? (3.0 + 20.0 * pow((m - 0.55) / 0.45, 1.6)) : 0.0;
+          vSpike = smoothstep(0.74, 0.95, m);
+          vHalf = min(max(vCore * 2.6, vHalo + vSpike * 46.0) + 0.75, uMaxPt * 0.5 / uPx);
+          vCol = aCol;
+          gl_PointSize = vHalf * 2.0 * uPx;
+        }
+      `;
+      const BLIT_FS = PREC + NOISE + `
+        varying vec2 vUv; uniform sampler2D uTex; uniform float uTime;
+        void main() {
+          vec3 c = texture2D(uTex, vUv).rgb;
+          c += (hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * (2.2 / 255.0);
+          gl_FragColor = vec4(c, 1.0);
         }
       `;
       const STAR_FS = PREC + `
@@ -4018,7 +4330,7 @@
         attribute vec2 aIdx;
         uniform vec3 uBase; uniform vec3 uBaseCell; uniform float uCell; uniform float uK; uniform float uM;
         uniform vec3 uLookGal; uniform vec3 uGA; uniform vec3 uGE1; uniform vec3 uGE2; uniform float uRg; uniform float uShape;
-        uniform vec3 uSunRel; uniform float uCamDist; uniform float uLayerW; uniform float uSlotCap;
+        uniform vec3 uSunRel; uniform float uCamDist; uniform float uLayerW; uniform float uSlotCap; uniform vec3 uArm;
         uniform vec3 uF; uniform vec3 uR; uniform vec3 uU;
         uniform vec2 uC; uniform vec2 uView; uniform float uFocal; uniform float uPx; uniform float uTime; uniform float uAmt; uniform float uMaxPt;
         varying vec3 vCol; varying float vB; varying float vHalf; varying float vCore; varying float vHalo; varying float vSpike;
@@ -4031,7 +4343,7 @@
           if (uShape < 0.5) {
             float disk = exp(-(Rn - 0.5) / 0.16) * exp(-abs(z) / (0.019 * uRg));
             float th = atan(dot(xp, uGE2), dot(xp, uGE1));
-            float arm = pow(0.5 + 0.5 * cos(4.0 * (th - log(max(Rn, 0.02)) / tan(0.22))), 3.0);
+            float arm = pow(0.5 + 0.5 * cos(uArm.x * (th + uArm.z - log(max(Rn, 0.02)) / tan(uArm.y)) + 1.1), 3.0);
             disk *= (0.45 + 1.4 * arm) * (1.0 - smoothstep(0.95, 1.2, Rn));
             float bulge = 40.0 * exp(-pow(r / (0.05 * uRg), 2.0));
             dens = disk + bulge + 0.002;
@@ -4474,13 +4786,12 @@
       // banded gas giants, ice giants, cratered rock, Venus, Mars and stellar photospheres
       const BODY_FS = PREC + NOISE + `
         varying vec2 vUv;
-        uniform float uType; uniform vec3 uL; uniform float uSpin; uniform float uTilt; uniform float uSeed;
+        uniform float uType; uniform vec3 uL; uniform mat3 uBody; uniform float uSeed;
         uniform float uTime; uniform float uMargin; uniform float uPx;
         uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
         uniform float uAtmo; uniform vec3 uAtmoCol; uniform float uNight; uniform float uSpot; uniform float uCells;
         uniform float uRing; uniform vec3 uRingN;
         vec3 rotY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }
-        vec3 rotZ(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
         // 3D cellular (Worley) noise: returns (F1, F2)
         vec2 worley(vec3 p) {
           vec3 i = floor(p); vec3 f = fract(p);
@@ -4566,8 +4877,8 @@
           if (rr < 1.0 + uPx) {
             float r2 = min(dot(q, q), 1.0);
             vec3 n = vec3(q, sqrt(1.0 - r2));
-            vec3 p = rotY(rotZ(n, uTilt), uSpin);
-            vec3 Lp = rotY(rotZ(Ldir, uTilt), uSpin);
+            vec3 p = uBody * n; // body-fixed: y = north pole, longitude = atan(-z, x)
+            vec3 Lp = uBody * Ldir;
             float ndl = dot(n, Ldir);
             float ringSh = 1.0;
             if (uRing > 0.5 && ndl > -0.05) {
@@ -4640,7 +4951,7 @@
               float city = cityMask * (0.30 + 3.2 * pow(fbm4(sp * 38.0), 2.8)) * (0.65 + 0.95 * coast) * (1.0 - clouds * 0.68);
               col = day + vec3(1.0, 0.74, 0.34) * city * night * uNight * 1.35;
               // Vivid polar aurora curtains on the night side
-              float lon = atan(p.z, p.x);
+              float lon = atan(-p.z, p.x);
               float aur = exp(-pow((alat - 0.86) / 0.025, 2.0)) * (0.55 + 0.45 * sin(lon * 11.0 + uTime * 0.9 + fbm4(p * 7.0) * 6.0));
               col += vec3(0.20, 1.0, 0.58) * aur * night * 0.72 * uNight;
             } else if (uType < 1.5) {
@@ -4652,7 +4963,7 @@
               c = mix(c, uC3, smoothstep(0.55, 0.85, fbm(vec3(pw.x * 4.0, pw.y * 40.0, pw.z * 4.0) + 3.0)) * 0.55);
               c *= 0.9 + 0.2 * fbm(vec3(pw.x * 12.0, pw.y * 60.0, pw.z * 12.0));
               if (uSpot > 0.5) {
-                float lon = atan(p.z, p.x);
+                float lon = atan(-p.z, p.x);
                 vec2 d = vec2((lon - 0.9) * 1.1, (p.y + 0.36) * 3.0);
                 float sd = dot(d, d);
                 float swirl = fbm4(vec3(d * 9.0 + vec2(sin(sd * 40.0), cos(sd * 40.0)) * 0.4, uSeed));
@@ -4666,7 +4977,7 @@
               vec3 c = mix(uC1, uC2, smoothstep(0.35, 0.75, b) * 0.45);
               c = mix(c, uC3, smoothstep(0.70, 0.86, fbm(vec3(p.x * 6.0, p.y * 30.0, p.z * 6.0) + 7.0)) * 0.5);
               if (uSpot > 0.5) {
-                float lon = atan(p.z, p.x);
+                float lon = atan(-p.z, p.x);
                 vec2 d = vec2((lon + 0.6) * 1.2, (p.y + 0.30) * 3.4);
                 c *= 1.0 - 0.55 * exp(-dot(d, d) * 30.0);
               }
@@ -4756,6 +5067,94 @@
           acc = bodyPremul + acc * (1.0 - bodyPremul.a);
           if (ringFront) acc = ringPremul + acc * (1.0 - ringPremul.a);
           gl_FragColor = acc;
+        }
+      `;
+
+      // Earth and Moon from real imagery. Maps are equirectangular: column 0 = 180° W, row 0 = 90° N
+      const DERIV = Boolean(gl.getExtension('OES_standard_derivatives'));
+      const MAP_FS = (DERIV ? '#extension GL_OES_standard_derivatives : enable\n' : '') + PREC + NOISE + `
+        varying vec2 vUv;
+        uniform vec3 uL; uniform mat3 uBody; uniform float uKind; uniform float uTime; uniform float uMargin; uniform float uPx;
+        uniform float uCloudShift; uniform float uAurora;
+        uniform sampler2D uDay; uniform sampler2D uAux; uniform sampler2D uCloud;
+        vec2 mapUV(float u, float v) {
+          float a = fract(u);
+          ${DERIV ? 'float b = fract(u + 0.5) - 0.5; if (fwidth(b) < fwidth(a)) a = b; // no mip seam at the date line' : ''}
+          return vec2(a, v);
+        }
+        void main() {
+          vec2 q = (vUv * 2.0 - 1.0) / uMargin;
+          float rr = length(q);
+          float edge = 1.0 - smoothstep(1.0 - uPx, 1.0 + uPx, rr);
+          vec3 L = normalize(uL);
+          vec2 qs = rr > 0.9995 ? q / rr * 0.9995 : q; // keeps the map defined under the anti-aliased rim
+          vec3 n = vec3(qs, sqrt(max(0.0, 1.0 - dot(qs, qs))));
+          vec3 p = uBody * n, Lp = uBody * L;
+          float u = atan(-p.z, p.x) / 6.2831853 + 0.5, v = 0.5 - asin(clamp(p.y, -1.0, 1.0)) / 3.14159265;
+          vec2 uv = mapUV(u, v);
+          float cl = max(0.08, sqrt(max(0.0, 1.0 - p.y * p.y)));
+          vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-5, 0.0, 0.0)), north = cross(p, east);
+          float ndl = dot(n, L), mu = n.z;
+          vec3 col; vec3 halo = vec3(0.0);
+          if (uKind > 0.5) {
+            // Moon: LRO albedo + relief, Lommel-Seeliger scattering (the full disc is evenly bright, as in the sky)
+            vec2 d = vec2(1.0 / 1024.0, 1.0 / 512.0);
+            float hx = texture2D(uDay, uv + vec2(d.x, 0.0)).g - texture2D(uDay, uv - vec2(d.x, 0.0)).g;
+            float hy = texture2D(uDay, uv - vec2(0.0, d.y)).g - texture2D(uDay, uv + vec2(0.0, d.y)).g;
+            vec3 nb = normalize(p - (east * hx / cl + north * hy) * 1.5);
+            float m0 = max(0.0, dot(nb, Lp)) * smoothstep(-0.03, 0.05, ndl);
+            float a = pow(texture2D(uDay, uv).r, 2.2);
+            col = vec3(1.0, 0.975, 0.94) * a * (m0 / (m0 + max(mu, 0.05)) * 2.6 + 0.004);
+          } else {
+            vec3 day = pow(texture2D(uDay, uv).rgb, vec3(2.2));
+            vec3 aux = texture2D(uAux, uv).rgb;
+            vec2 d = vec2(1.0 / 1536.0, 1.0 / 768.0);
+            float hx = texture2D(uAux, uv + vec2(d.x, 0.0)).r - texture2D(uAux, uv - vec2(d.x, 0.0)).r;
+            float hy = texture2D(uAux, uv - vec2(0.0, d.y)).r - texture2D(uAux, uv + vec2(0.0, d.y)).r;
+            vec3 nb = normalize(p - (east * hx / cl + north * hy) * 1.1);
+            float water = aux.g;
+            float dif = max(0.0, mix(dot(nb, Lp), ndl, water));
+            // Clouds drift slowly eastwards; their shadow falls away from the Sun
+            vec3 lt = Lp - p * ndl;
+            vec2 sh = vec2(dot(lt, east) / cl, -dot(lt, north)) * vec2(0.5, 1.0) * 0.0035;
+            float cu = u - uCloudShift;
+            float cloud = pow(texture2D(uCloud, mapUV(cu, v)).r, 0.85);
+            float shade = texture2D(uCloud, mapUV(cu, v) + sh).r;
+            // Sunlight reddens along its slant path through the air
+            float am = 1.0 / (max(ndl, 0.0) + 0.06);
+            vec3 sun = exp(-vec3(0.045, 0.105, 0.24) * am * 0.62) * 1.5;
+            vec3 surf = mix(day * 1.25, day * vec3(0.85, 1.0, 1.15) + vec3(0.000, 0.004, 0.011), water);
+            col = surf * (sun * dif * (1.0 - 0.55 * shade) + vec3(0.02, 0.035, 0.07) * smoothstep(-0.15, 0.25, ndl));
+            // Sea: broad sheen from waves plus the tight mirror glint
+            float nh = max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0);
+            float fres = 0.03 + 0.97 * pow(1.0 - mu, 5.0);
+            col += sun * water * (1.0 - cloud) * smoothstep(0.0, 0.12, ndl) * (pow(nh, 260.0) * 1.5 + pow(nh, 38.0) * 0.16) * (0.35 + fres);
+            col = mix(col, sun * (0.10 + 0.90 * pow(max(ndl, 0.0), 0.75)) * 0.80 * smoothstep(-0.06, 0.12, ndl), clamp(cloud * 0.96, 0.0, 1.0));
+            // Night: city lights, dimmed under cloud, and auroral ovals around the geomagnetic poles
+            float night = 1.0 - smoothstep(-0.16, 0.02, ndl);
+            float city = aux.b;
+            col += vec3(1.0, 0.66, 0.30) * (city * city * 1.5 + city * 0.30) * night * (1.0 - 0.72 * cloud);
+            col += vec3(0.0012, 0.0022, 0.0055) * night * (1.0 + 3.0 * cloud);
+            vec3 mp = vec3(0.0480, 0.9869, 0.1541);
+            float mlat = abs(dot(p, mp));
+            float ml = atan(dot(p, vec3(1.0, 0.0, 0.0)), dot(p, vec3(0.0, 0.0, 1.0)));
+            float band = exp(-pow((mlat - 0.920) / 0.014, 2.0));
+            col += uAurora * vec3(0.10, 0.85, 0.42) * band * night * (0.25 + 0.75 * pow(fbm4(vec3(ml * 7.0, uTime * 0.10, mlat * 18.0)), 1.6) * 2.0) * 0.32;
+            // Rayleigh airlight on the disc, thickest at the limb, with a warm terminator
+            float limb = pow(1.0 - mu, 3.0);
+            col = mix(col, vec3(0.16, 0.38, 0.95) * 0.9, (0.05 + 0.62 * limb) * smoothstep(-0.12, 0.45, ndl));
+            col += vec3(1.0, 0.42, 0.16) * limb * exp(-pow((ndl - 0.01) / 0.11, 2.0)) * 0.30;
+            if (rr > 0.97) {
+              float h = max(0.0, rr - 1.0);
+              float f = dot(vec3(q / max(rr, 1e-4), 0.0), L);
+              float lit = smoothstep(-0.30, 0.50, f + L.z * 0.25);
+              halo = (vec3(0.20, 0.47, 1.0) * lit * 0.95 + vec3(1.0, 0.42, 0.18) * exp(-pow((f + L.z * 0.1) / 0.20, 2.0)) * 0.20) * (exp(-h * 42.0) * 0.8 + exp(-h * 130.0) * 0.5);
+            }
+          }
+          vec3 o = mix(halo, col, edge);
+          o = pow(aces(o * 1.12), vec3(1.0 / 2.0));
+          float a = max(edge, clamp(max(halo.r, max(halo.g, halo.b)) * 1.5, 0.0, 1.0));
+          gl_FragColor = vec4(o * (uKind > 0.5 ? edge : 1.0), uKind > 0.5 ? edge : a);
         }
       `;
 
@@ -5019,29 +5418,30 @@
         const s = gl.createShader(type);
         gl.shaderSource(s, src);
         gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          console.warn('[CosmicGL] shader compile failed:', gl.getShaderInfoLog(s));
-          gl.deleteShader(s);
-          return null;
-        }
-        return s;
+        return s; // status is read once in ready(), so the driver can compile all programs in parallel
       }
-      function makeProgram(vsSrc, fsSrc, attribs) {
+      const PARALLEL = gl.getExtension('KHR_parallel_shader_compile');
+      // Is the program usable? Without `force` it answers "not yet" instead of stalling on a pending compile
+      function ready(pr, force) {
+        if (!pr) return false;
+        if (pr.ok === undefined) {
+          if (!force && PARALLEL && !gl.getProgramParameter(pr.p, PARALLEL.COMPLETION_STATUS_KHR)) return false;
+          pr.ok = Boolean(gl.getProgramParameter(pr.p, gl.LINK_STATUS));
+          if (!pr.ok) console.warn('[CosmicGL] program failed:', pr.name, gl.getProgramInfoLog(pr.p), gl.getShaderInfoLog(pr.vs), gl.getShaderInfoLog(pr.fs));
+        }
+        return pr.ok;
+      }
+      function makeProgram(name, vsSrc, fsSrc, attribs) {
         const vs = compile(gl.VERTEX_SHADER, vsSrc);
         const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-        if (!vs || !fs) return null;
         const p = gl.createProgram();
         gl.attachShader(p, vs);
         gl.attachShader(p, fs);
         attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
         gl.linkProgram(p);
-        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-          console.warn('[CosmicGL] program link failed:', gl.getProgramInfoLog(p));
-          return null;
-        }
         const locs = new Map();
         return {
-          p,
+          p, vs, fs, name, ok: undefined,
           u(name) {
             if (!locs.has(name)) locs.set(name, gl.getUniformLocation(p, name));
             return locs.get(name);
@@ -5049,18 +5449,21 @@
         };
       }
 
-      const progBake = makeProgram(QUAD_VS, BAKE_FS, ['aPos']);
-      const progSky = makeProgram(QUAD_VS, SKY_FS, ['aPos']);
-      const progStar = makeProgram(STAR_VS, STAR_FS, ['aDir', 'aCol', 'aMS']);
-      const progGal = makeProgram(GAL_VS, GAL_FS, ['aDir', 'aCol', 'aShape']);
-      const progBH = makeProgram(QUAD_VS, BH_FS, ['aPos']);
-      const progGalTex = makeProgram(QUAD_VS, GALTEX_FS, ['aPos']);
-      const progNebTex = makeProgram(QUAD_VS, NEBTEX_FS, ['aPos']);
-      const progBody = makeProgram(QUAD_VS, BODY_FS, ['aPos']);
-      const progVol = makeProgram(VOL_VS, STAR_FS, ['aIdx']);
-      const progRealCat = makeProgram(REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
-      const progOrb = makeProgram(QUAD_VS, ORB_FS, ['aPos']);
-      if (!progBake || !progSky || !progStar || !progGal) return api;
+      const progBake = makeProgram('Bake', QUAD_VS, BAKE_FS, ['aPos']);
+      const progSky = makeProgram('Sky', QUAD_VS, SKY_FS, ['aPos']);
+      const progStar = makeProgram('Star', STAR_VS, STAR_FS, ['aDir', 'aCol', 'aMS']);
+      const progGal = makeProgram('Gal', GAL_VS, GAL_FS, ['aDir', 'aCol', 'aShape']);
+      const progBH = makeProgram('BH', QUAD_VS, BH_FS, ['aPos']);
+      const progGalTex = makeProgram('GalTex', QUAD_VS, GALTEX_FS, ['aPos']);
+      const progNebTex = makeProgram('NebTex', QUAD_VS, NEBTEX_FS, ['aPos']);
+      const progBody = makeProgram('Body', QUAD_VS, BODY_FS, ['aPos']);
+      const progVol = makeProgram('Vol', VOL_VS, STAR_FS, ['aIdx']);
+      const progRealCat = makeProgram('RealCat', REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
+      const progOrb = makeProgram('Orb', QUAD_VS, ORB_FS, ['aPos']);
+      const progRealStar = makeProgram('RealStar', REALSTAR_VS, STAR_FS, ['aPos', 'aCol', 'aVelM']);
+      const progMap = makeProgram('Map', QUAD_VS, MAP_FS, ['aPos']);
+      const progBlit = makeProgram('Blit', QUAD_VS, BLIT_FS, ['aPos']);
+      if (![progBake, progSky, progBlit, progStar, progGal].every(pr => ready(pr, true))) return api;
 
       // Multi-Wavelength Real All-Sky Telescope Survey Texture (TEXTURE1, CDS HiPS2FITS CAR ICRS)
       const surveyTex = gl.createTexture();
@@ -5130,7 +5533,19 @@
       const realExtragalBuf = gl.createBuffer();
       let realGalacticCount = 0;
       let realExtragalCount = 0;
-      api.uploadRealCatalog = function (galArr, galCount, extArr, extCount) {
+      let realGalacticStars = 0; // leading rows of the galactic buffer that are plain catalogue stars
+      const realStarBuf = gl.createBuffer();
+      let realStarCount = 0;
+      api.uploadStarSky = function (arr, count) {
+        if (!ready(progRealStar, true) || !count) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, realStarBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+        realStarCount = count;
+      };
+      // Drives landmark sprites: with the real sky on, bright stars need no extra marker
+      api.hasRealSky = () => realStarCount > 0;
+      api.uploadRealCatalog = function (galArr, galCount, extArr, extCount, starRows) {
+        realGalacticStars = starRows || 0;
         if (galArr && galCount > 0) {
           gl.bindBuffer(gl.ARRAY_BUFFER, realGalacticBuf);
           gl.bufferData(gl.ARRAY_BUFFER, galArr, gl.STATIC_DRAW);
@@ -5159,7 +5574,7 @@
       // Galactic reference frames
       // ---------------------------------------------------------------------
       function frameFor(host, look) {
-        const A = host ? getGalaxyAxis(host) : MW_AXIS;
+        const A = host && host.id !== 'milky-way' ? getGalaxyAxis(host) : MW_NORTH;
         const c = host ? getDynamicPos(host, state.simYears) : MW_CENTER;
         let ux = c.x - look.x, uy = c.y - look.y, uz = c.z - look.z;
         const ad = ux * A.x + uy * A.y + uz * A.z;
@@ -5297,6 +5712,7 @@
         frame: MW_FRAME_SUN, band: 1, ellip: 0, hostDir: [1, 0, 0], starAmt: 1, deepAmt: 0.4,
         basis: null, cx: 0, cy: 0, focal: 1, W: 1, H: 1, px: 1, warp: 0, time: 0, web: 0
       };
+      let localView = localFrameView({ x: 0, y: 0, z: 0 }, { fx: 0, fy: 0, fz: 1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0 }, 0);
       let hostCache = { frame: -1, host: null, rel: 9 };
       let frameNo = 0;
       let texBudget = 0;
@@ -5312,6 +5728,26 @@
         }
         hostCache = { frame: frameNo, host: best < 1.6 ? host : null, rel: best };
         return hostCache;
+      }
+
+      const skyLowTex = gl.createTexture();
+      const skyLowFbo = gl.createFramebuffer();
+      let skyLowW = 0, skyLowH = 0;
+      function bindSkyTarget(w, h) {
+        gl.activeTexture(gl.TEXTURE0);
+        if (w !== skyLowW || h !== skyLowH) {
+          skyLowW = w; skyLowH = h;
+          gl.bindTexture(gl.TEXTURE_2D, skyLowTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, skyLowFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, skyLowTex, 0);
+        gl.viewport(0, 0, w, h);
       }
 
       function setSkyUniforms(pr) {
@@ -5367,10 +5803,18 @@
         sky.ellip = (isEllip ? presence : 0) * warpDim;
         sky.starAmt = (0.38 + 0.62 * presence) * (1 - smooth(0.03, 0.30, o.warp));
         sky.deepAmt = (0.30 + 0.70 * (1 - presence)) * (1 - smooth(0.02, 0.22, o.warp));
+        // Where the camera sits in the star catalogue's own (Sun-co-moving) frame, and how "home" its sky still looks
+        localView = localFrameView(o.look, o.basis, state.simYears);
+        const camFromSun = Math.hypot(localView.look.x - localView.basis.fx * o.camDist, localView.look.y - localView.basis.fy * o.camDist, localView.look.z - localView.basis.fz * o.camDist);
+        sky.epochAmt = 1 - smooth(7.7, 8.7, Math.log10(Math.abs(state.simYears) + 1)); // today's stars do not last forever
+        sky.realSky = realStarCount > 0 && progRealStar.ok ? (1 - smooth(60, 600, camFromSun)) * sky.epochAmt : 0;
         sky.web = (1 - presence) * smooth(6.2, 8.8, o.logScale) * warpDim;
 
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, wDev, hDev);
+        // The diffuse sky only holds as much detail as its cubemap, so it is shaded at that density and scaled up
+        const cubeDensity = (CUBE / 90) / (o.focal * px / 57.3);
+        const skyScale = Math.min(1, Math.max(0.25, cubeDensity * 1.15));
+        const lowW = Math.max(4, Math.round(wDev * skyScale)), lowH = Math.max(4, Math.round(hDev * skyScale));
+        bindSkyTarget(lowW, lowH);
         gl.disable(gl.BLEND);
 
         // Smoothly crossfade real multi-wavelength telescope survey (CDS HiPS)
@@ -5391,9 +5835,16 @@
         gl.uniform2f(progSky.u('uC'), o.cx, o.cy);
         gl.uniform1f(progSky.u('uFocal'), o.focal);
         gl.uniform1f(progSky.u('uH'), o.H);
-        gl.uniform1f(progSky.u('uPx'), px);
+        gl.uniform1f(progSky.u('uPx'), lowW / o.W);
         gl.uniform1f(progSky.u('uWarp'), o.warp);
-        gl.uniform1f(progSky.u('uTime'), o.time);
+        drawQuad();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, wDev, hDev);
+        gl.useProgram(progBlit.p);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, skyLowTex);
+        gl.uniform1i(progBlit.u('uTex'), 0);
+        gl.uniform1f(progBlit.u('uTime'), o.time);
         drawQuad();
 
         // 2) Additive point layers
@@ -5434,6 +5885,7 @@
           gl.uniform1f(progStar.u('uPx'), px);
           gl.uniform1f(progStar.u('uTime'), o.time);
           gl.uniform1f(progStar.u('uAmt'), sky.starAmt * procDim);
+          gl.uniform1f(progStar.u('uRealSky'), sky.realSky);
           gl.uniform1f(progStar.u('uMaxPt'), Math.min(POINT_MAX, 128));
           gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
           gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -5443,14 +5895,40 @@
           gl.drawArrays(gl.POINTS, 0, STAR_COUNT);
         }
 
+        // 2A) The real night sky, seen from wherever the camera is
+        const realStarAmt = sky.starAmt * procDim * sky.epochAmt * (1 - smooth(3.0, 4.2, o.logScale));
+        if (realStarCount > 0 && realStarAmt > 0.01) {
+          const lb = localView.basis, lk = localView.look;
+          gl.useProgram(progRealStar.p);
+          const u = (n) => progRealStar.u(n);
+          gl.uniform3f(u('uCam'), lk.x - lb.fx * o.camDist, lk.y - lb.fy * o.camDist, lk.z - lb.fz * o.camDist);
+          gl.uniform1f(u('uDrift'), peculiarDriftYears(state.simYears) * 1e-6);
+          gl.uniform3f(u('uF'), lb.fx, lb.fy, lb.fz);
+          gl.uniform3f(u('uR'), lb.rx, lb.ry, lb.rz);
+          gl.uniform3f(u('uU'), lb.ux, lb.uy, lb.uz);
+          gl.uniform2f(u('uC'), o.cx, o.cy);
+          gl.uniform2f(u('uView'), o.W, o.H);
+          gl.uniform1f(u('uFocal'), o.focal);
+          gl.uniform1f(u('uPx'), px);
+          gl.uniform1f(u('uAmt'), realStarAmt);
+          gl.uniform1f(u('uMaxPt'), Math.min(POINT_MAX, 128));
+          gl.bindBuffer(gl.ARRAY_BUFFER, realStarBuf);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
+          gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
+          gl.disableVertexAttribArray(3);
+          gl.drawArrays(gl.POINTS, 0, realStarCount);
+        }
+
         // 2B) GPU Real-Catalog 3D Map (54,000+ Real Stars, NASA Exoplanets, Pulsars, OpenNGC & Spectroscopic 3D Galaxies!)
-        if (progRealCat && state.showReal3D && o.camDist && o.warp < 0.35) {
+        if (ready(progRealCat) && state.showReal3D && o.camDist && o.warp < 0.35) {
           const warpKeep = 1 - smooth(0.05, 0.35, o.warp);
-          const drawRealLayer = (buf, count, unitScale, amt, sizeGain) => {
+          const drawRealLayer = (buf, first, count, unitScale, amt, sizeGain, view) => {
             if (count <= 0 || amt <= 0.01) return;
+            const b = view.basis, lk = view.look;
             gl.useProgram(progRealCat.p);
             const u = (n) => progRealCat.u(n);
-            gl.uniform3f(u('uLook'), o.look.x * unitScale, o.look.y * unitScale, o.look.z * unitScale);
+            gl.uniform3f(u('uLook'), lk.x * unitScale, lk.y * unitScale, lk.z * unitScale);
             gl.uniform1f(u('uCamDist'), o.camDist * unitScale);
             gl.uniform3f(u('uF'), b.fx, b.fy, b.fz);
             gl.uniform3f(u('uR'), b.rx, b.ry, b.rz);
@@ -5467,20 +5945,24 @@
             gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
             gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
             gl.disableVertexAttribArray(3);
-            gl.drawArrays(gl.POINTS, 0, count);
+            gl.drawArrays(gl.POINTS, first, count);
           };
 
           // Galactic real catalog (ly units): visible from solar neighborhood (~0.1 ly) across full Milky Way (~500 kly)
           const galAmt = smooth(-1.3, 0.4, o.logScale) * (1 - smooth(4.9, 5.9, o.logScale)) * 0.92;
-          drawRealLayer(realGalacticBuf, realGalacticCount, 1.0, galAmt, 1.05);
+          // From close by, stars are already drawn at their true brightness; the uniform map markers take over farther out
+          const starMap = realStarCount > 0 ? 0.25 + 0.75 * smooth(1.6, 2.8, o.logScale) : 1;
+          drawRealLayer(realGalacticBuf, 0, realGalacticStars, 1.0, galAmt * starMap, 1.05, localView);
+          drawRealLayer(realGalacticBuf, realGalacticStars, realGalacticCount - realGalacticStars, 1.0, galAmt, 1.05, localView);
 
           // Extragalactic 3D Cosmic Web (Mly units): visible from Local Group (~1 Mly) across Observable Universe (~35 Gly!)
           const extAmt = smooth(5.3, 6.4, o.logScale) * 0.95;
-          drawRealLayer(realExtragalBuf, realExtragalCount, 1e-6, extAmt, 1.15);
+          // Comoving map → physical separations of the simulated epoch
+          drawRealLayer(realExtragalBuf, 0, realExtragalCount, 1e-6 / getCosmicScaleFactor(state.simYears), extAmt, 1.15, { basis: b, look: o.look });
         }
 
         // Infinite 3D star volume (inside a galaxy, from interstellar to galactic scales)
-        if (progVol && sky.host && o.camDist) {
+        if (ready(progVol) && sky.host && o.camDist) {
           const lr = Math.log10(sky.host.radiusLy);
           const amt = sky.hostInside * smooth(-0.2, 0.7, o.logScale) * (1 - smooth(lr - 0.35, lr + 0.25, o.logScale)) * (1 - smooth(0.02, 0.25, o.warp));
           if (amt > 0.01) api.drawStarVolume(o, b, px, amt);
@@ -5490,14 +5972,19 @@
       };
 
       function galaxyBasis(host) {
+        // Same in-plane axes as the galaxy texture and particle cloud, so near-field stars sit on the drawn arms
         const A = getGalaxyAxis(host);
-        let e1 = Math.abs(A.y) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-        const d = e1[0] * A.x + e1[1] * A.y + e1[2] * A.z;
-        e1 = [e1[0] - d * A.x, e1[1] - d * A.y, e1[2] - d * A.z];
-        const l = Math.hypot(e1[0], e1[1], e1[2]) || 1;
-        e1 = [e1[0] / l, e1[1] / l, e1[2] / l];
-        const e2 = [A.y * e1[2] - A.z * e1[1], A.z * e1[0] - A.x * e1[2], A.x * e1[1] - A.y * e1[0]];
+        const inc = host.inc || 0.5, pa = host.pa || 0.4;
+        const e1 = [Math.cos(pa), 0, Math.sin(pa)];
+        const e2 = [-Math.cos(inc) * Math.sin(pa), -Math.sin(inc), Math.cos(inc) * Math.cos(pa)];
         return { A: [A.x, A.y, A.z], e1, e2 };
+      }
+      // Arm geometry shared by the galaxy texture and the star-density model
+      function armModel(obj) {
+        const hsh = hashString('galtex-' + obj.id);
+        const arms = obj.id === 'milky-way' ? 4 : obj.id === 'm51' ? 2 : obj.id === 'm101' ? 4 : (2 + (hsh % 2) * 2);
+        const pitch = obj.id === 'milky-way' ? 0.22 : (obj.id === 'm31' ? 0.24 : 0.30) + ((hsh >> 4) % 100) / 100 * 0.16;
+        return { hsh, arms, pitch };
       }
 
       api.drawStarVolume = function (o, b, px, amt) {
@@ -5529,6 +6016,8 @@
         gl.uniform3fv(u('uGE1'), gb.e1);
         gl.uniform3fv(u('uGE2'), gb.e2);
         gl.uniform1f(u('uRg'), host.radiusLy);
+        const am = armModel(host);
+        gl.uniform3f(u('uArm'), am.arms, am.pitch, ((state.simYears / GALACTIC_YEAR_YR) % 1) * Math.PI * 2);
         gl.uniform1f(u('uShape'), isE ? 1 : 0);
         gl.uniform3f(u('uSunRel'), sun.x - o.look.x, sun.y - o.look.y, sun.z - o.look.z);
         gl.bindBuffer(gl.ARRAY_BUFFER, volBuf);
@@ -5613,7 +6102,7 @@
         return { x: nx, y: ny, z: nz };
       };
       api.renderBlackHole = function (obj, camToBH, halfPx) {
-        if (!progBH || !sky.basis) return null;
+        if (!ready(progBH) || !sky.basis) return null;
         const maxRes = SOFTWARE_GL ? 220 : (api.quality >= 2 ? (LOW_END ? 400 : 640) : 360);
         const S = Math.max(64, Math.min(maxRes, Math.round(halfPx * 2 * sky.px), glCanvas.width, glCanvas.height));
         const prof = BH_PROFILE[obj.id] || { hot: obj.morph === 'QSO' ? 1.4 : 1.0, lum: obj.morph === 'QSO' ? 0.7 : 0.45, rout: 9.5 };
@@ -5666,9 +6155,50 @@
         return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
       };
 
+      // Real surface maps, fetched only when Earth or the Moon is first seen up close
+      const MAPS = { earth: ['earth-day', 'earth-aux', 'earth-clouds'], moon: ['moon'] };
+      const mapState = new Map();
+      function loadMap(file) {
+        const m = { tex: gl.createTexture(), ready: false };
+        const img = new Image();
+        img.onload = () => {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, m.tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          let src = img;
+          if (LOW_END && img.width > 1024) {
+            src = document.createElement('canvas');
+            src.width = 1024; src.height = 512;
+            src.getContext('2d').drawImage(img, 0, 0, 1024, 512);
+          }
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          if (DERIV) gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, DERIV ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+          m.ready = true;
+        };
+        img.src = `/data/textures/${file}.jpg`; // on failure the procedural surface simply stays
+        return m;
+      }
+      function bindMaps(kind) {
+        if (!ready(progMap) || location.protocol === 'file:') return false;
+        const list = MAPS[kind].map(f => { if (!mapState.has(f)) mapState.set(f, loadMap(f)); return mapState.get(f); });
+        if (!list.every(m => m.ready)) return false;
+        gl.useProgram(progMap.p);
+        ['uDay', 'uAux', 'uCloud'].forEach((n, i) => {
+          gl.activeTexture(gl.TEXTURE2 + i);
+          gl.bindTexture(gl.TEXTURE_2D, (list[i] || list[0]).tex);
+          gl.uniform1i(progMap.u(n), 2 + i);
+        });
+        gl.activeTexture(gl.TEXTURE0);
+        return true;
+      }
+
       // Render a lit sphere into the GL canvas; returns the sub-rectangle to composite (half = sprite half-size in CSS px)
       api.renderBody = function (o, half) {
-        if (!progBody || !sky.basis) return null;
+        if (!ready(progBody) || !sky.basis) return null;
         const maxRes = SOFTWARE_GL ? 256 : (o.ring ? (LOW_END ? 512 : 960) : (api.quality >= 2 ? (LOW_END ? 512 : 768) : 384));
         const S = Math.max(32, Math.min(maxRes, Math.round(half * 2 * sky.px), glCanvas.width, glCanvas.height));
         const margin = o.margin || 1;
@@ -5680,12 +6210,24 @@
         gl.disable(gl.SCISSOR_TEST);
         gl.viewport(0, 0, S, S);
         gl.disable(gl.BLEND);
+        if (o.map && bindMaps(o.map)) {
+          const u = (n) => progMap.u(n);
+          gl.uniform3fv(u('uL'), o.light);
+          gl.uniformMatrix3fv(u('uBody'), false, o.body);
+          gl.uniform1f(u('uKind'), o.map === 'moon' ? 1 : 0);
+          gl.uniform1f(u('uTime'), sky.time);
+          gl.uniform1f(u('uMargin'), margin);
+          gl.uniform1f(u('uPx'), 2.2 / (S * margin));
+          gl.uniform1f(u('uCloudShift'), o.cloudShift || 0);
+          gl.uniform1f(u('uAurora'), o.map === 'earth' ? 1 : 0);
+          drawQuad();
+          return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+        }
         gl.useProgram(progBody.p);
         const u = (n) => progBody.u(n);
         gl.uniform1f(u('uType'), o.type);
         gl.uniform3fv(u('uL'), o.light);
-        gl.uniform1f(u('uSpin'), o.spin || 0);
-        gl.uniform1f(u('uTilt'), o.tilt || 0);
+        gl.uniformMatrix3fv(u('uBody'), false, o.body || [1, 0, 0, 0, 1, 0, 0, 0, 1]);
         gl.uniform1f(u('uSeed'), o.seed || 0);
         gl.uniform1f(u('uTime'), sky.time);
         gl.uniform1f(u('uMargin'), margin);
@@ -5753,20 +6295,19 @@
       }
       const GAL_TEX = new Map();
       api.getGalaxyTexture = function (obj) {
-        if (!progGalTex) return null;
+        if (!ready(progGalTex)) return null;
         if (GAL_TEX.has(obj.id)) return GAL_TEX.get(obj.id);
         if (texBudget <= 0 || !sky.basis) return null;
         texBudget--;
         const morph = obj.morph || 'S';
         const isHero = ['milky-way', 'm31', 'm51', 'm104', 'm101', 'm33', 'cartwheel', 'hoag', 'cen-a'].includes(obj.id);
         const size = SOFTWARE_GL ? 256 : (isHero && !LOW_END ? 768 : 512);
-        const hsh = hashString('galtex-' + obj.id);
+        const { hsh, arms, pitch } = armModel(obj);
         const mcode = obj.id === 'm104' ? 5 : morph === 'E' ? 1 : morph === 'RING' ? 2 : morph === 'IRR' ? 3 : 0;
-        const arms = obj.id === 'milky-way' ? 4 : obj.id === 'm51' ? 2 : obj.id === 'm101' ? 4 : (2 + (hsh % 2) * 2);
         const outs = renderToCanvas(progGalTex, size, pr => {
           gl.uniform1f(pr.u('uMorph'), mcode);
           gl.uniform1f(pr.u('uArms'), mcode === 2 ? (obj.id === 'cartwheel' ? 1 : 0) : arms);
-          gl.uniform1f(pr.u('uPitch'), (obj.id === 'm31' ? 0.24 : 0.30) + ((hsh >> 4) % 100) / 100 * 0.16);
+          gl.uniform1f(pr.u('uPitch'), pitch);
           gl.uniform1f(pr.u('uSeed'), (hsh % 997) * 0.37);
           gl.uniform1f(pr.u('uBar'), morph === 'SB' ? 1 : 0);
           gl.uniform3f(pr.u('uTint'), 0.75, 0.85, 1.0);
@@ -5777,7 +6318,7 @@
       };
       const NEB_TEX = new Map();
       api.getNebulaTexture = function (obj) {
-        if (!progNebTex) return null;
+        if (!ready(progNebTex)) return null;
         if (NEB_TEX.has(obj.id)) return NEB_TEX.get(obj.id);
         if (texBudget <= 0 || !sky.basis) return null;
         texBudget--;
@@ -5793,7 +6334,7 @@
 
       // Real-time 3D raymarched Observable Universe Orb (radius = 46.5 Gly * a(t))
       api.renderCosmosOrb = function (opts) {
-        if (!progOrb || !opts || !opts.basis || !opts.orbRadius) return null;
+        if (!ready(progOrb) || !opts || !opts.basis || !opts.orbRadius) return null;
         const { W, H, basis, cx, cy, focal, camDist, look, orbRadius, time, ageGyr, opacity, cutaway, viewMode } = opts;
         const scaleF = (SOFTWARE_GL ? 0.36 : (LOW_END ? 0.44 : 0.58)) * Math.min(1.25, sky.px || 1);
         const vw = Math.max(160, Math.min(glCanvas.width, Math.round(W * scaleF)));
@@ -5907,11 +6448,11 @@
       freeOffset: { x: 0, y: 0, z: 0 },
 
       // Spherical camera orientation
-      yaw: 0.65,
+      yaw: -0.45,
       pitch: 0.38,
-      targetYaw: 0.65,
+      targetYaw: -0.45,
       targetPitch: 0.38,
-      prevYaw: 0.65,
+      prevYaw: -0.45,
       prevPitch: 0.38,
 
       // Logarithmic viewing radius (10^logScale light-years)
@@ -6134,28 +6675,10 @@
     // =========================================================================
     // Exact live 3D Keplerian coordinates for any planet orbiting a star
     function getPlanetWorldPos(star, pl, idx, simYears) {
-      const unitLy = 1.6e-5;
       const dynStar = getDynamicPos(star, simYears);
-      const starUnitR = getStarOrbitRadiusUnits(star);
-      const effOrbit = (!star.planets && starUnitR > 0.25)
-        ? Math.max(pl.r, starUnitR * 1.55 + idx * 0.55)
-        : pl.r;
-      const aR = effOrbit * unitLy;
-      const e = pl.ecc || 0.03;
-      const inc = (pl.incDeg || 0) * DEG;
-      const bR = aR * Math.sqrt(1 - e * e);
-      const cOff = aR * e;
-      const periodYr = pl.periodYr || (pl.speed ? (1.0 / pl.speed) : Math.pow(effOrbit, 1.5));
-      const phase = pl.phase !== undefined ? pl.phase : (idx * 1.45);
-      const M = (phase + (simYears / periodYr) * Math.PI * 2) % (Math.PI * 2);
-      const E = solveKepler(M, e);
-      const px0 = aR * Math.cos(E) - cOff;
-      const pz0 = bR * Math.sin(E);
-      return {
-        x: dynStar.x + px0,
-        y: dynStar.y + pz0 * Math.sin(inc),
-        z: dynStar.z + pz0 * Math.cos(inc)
-      };
+      const o = planetOrbit(star, pl, idx, simYears);
+      const p = orbitPoint(o, o.r * 1.6e-5, solveKepler(o.M, o.e));
+      return { x: dynStar.x + p.x, y: dynStar.y + p.y, z: dynStar.z + p.z };
     }
 
     function exitPlanetOrbit(zoomBack = false) {
@@ -6196,9 +6719,9 @@
         state.targetPitch = 0.22;
       }
       // Slow down time smoothly so planet glides gracefully while orbiting up close
-      // (getRecommendedTimeRate keeps ~1 day/s for as long as the orbit lock lasts)
+      // (getRecommendedTimeRate keeps 20 min/s for as long as the orbit lock lasts)
       if (state.autoTimeRate) {
-        state.timeRate = DAY_RATE;
+        state.timeRate = CLOSE_ORBIT_RATE;
         syncTimeButtons();
       }
       const bar = document.getElementById('planet-orbit-bar');
@@ -6485,7 +7008,13 @@
       // Zero-G Inertial Orbit Drift + Cinematic Arrival Sweep (keeps the cosmos effortlessly alive!)
       if (!state.dragging && !state.gyroEnabled && !state.warp.active) {
         const driftSpeed = (state.zenMode ? 0.068 : state.focusedPlanet ? 0.042 : 0.016) + state.arrivalSweep * 0.24;
-        state.targetYaw += dtSec * driftSpeed;
+        if (state.focusedPlanet && state.focusLight) {
+          const nightLimit = state.focusedPlanet.planet.name === '지구' ? -0.55 : -0.12;
+          const L = state.focusLight;
+          // Turning the view by +yaw moves the Sun towards screen-left
+          if (L[2] < nightLimit) state.driftDir = L[0] > 0 ? 1 : -1;
+        } else state.driftDir = 1;
+        state.targetYaw += dtSec * driftSpeed * (state.driftDir || 1);
       }
       if (state.arrivalSweep > 0.002) {
         state.arrivalSweep *= Math.pow(0.24, dtSec);
@@ -6875,7 +7404,7 @@
       }
 
       // 4C) True 3D Constellation Lines (warps naturally in 3D as you travel to Sirius, Vega, etc.!)
-      if (state.showConstellations && !VastJourney.active && state.logScale > -2.2 && state.logScale < 3.8) {
+      if (state.showConstellations && !VastJourney.active && state.logScale < 3.8) {
         drawConstellations3D(lookX, lookY, lookZ, basis, camDist, focal, cx, cy);
       }
 
@@ -6986,7 +7515,9 @@
           if (state.cinemaMode || VastJourney.active) continue;
           if (!isSelected && !isHovered && isOccludedByFg(proj.x, proj.y, 18)) continue;
           ctx.save();
-          if (obj.cat === 'star') {
+          if (obj.cat === 'star' && gpuSky && CosmicGL.hasRealSky() && !isSelected && !isHovered) {
+            // Already in the sky at its true brightness: only the clickable name is added
+          } else if (obj.cat === 'star') {
             const hdr = getHDRStarSprite(obj.color);
             const sr = isSelected || isHovered ? 12 : 8.5;
             ctx.globalCompositeOperation = 'lighter';
@@ -7352,10 +7883,14 @@
     }
 
     function drawConstellations3D(lookX, lookY, lookZ, basis, camDist, focal, cx, cy) {
-      const fadeIn = Math.max(0, Math.min(1, (state.logScale + 2.2) / 1.0));
+      const inSystem = Math.max(0, Math.min(1, (-1.2 - state.logScale) / 1.0)); // quieter behind the planets
       const fadeOut = Math.max(0, Math.min(1, (3.8 - state.logScale) / 1.0));
-      const alpha = 0.24 * fadeIn * fadeOut;
+      const fadeEpoch = Math.max(0, 1 - Math.abs(state.simYears) / 3e6); // by then the figures have dissolved
+      const alpha = 0.26 * (1 - 0.45 * inSystem) * (state.focusedPlanet ? 0.6 : 1) * fadeOut * fadeEpoch;
       if (alpha <= 0.008) return;
+      // Stars keep their proper motion, so the figures slowly bend as the simulated centuries pass
+      const view = localFrameView({ x: lookX, y: lookY, z: lookZ }, basis, state.simYears);
+      const lk = view.look, lb = view.basis, drift = peculiarDriftYears(state.simYears);
       ctx.save();
       ctx.lineWidth = 0.9;
       ctx.font = '10px system-ui, -apple-system, sans-serif';
@@ -7367,7 +7902,7 @@
         let sumX = 0, sumY = 0, count = 0;
         for (let s = 0; s < c.stars.length; s++) {
           const st = c.stars[s];
-          const p = projectRel(st.x - lookX, st.y - lookY, st.z - lookZ, basis, camDist, focal, cx, cy);
+          const p = projectRel(st.p.x + st.vel.vx * drift - lk.x, st.p.y + st.vel.vy * drift - lk.y, st.p.z + st.vel.vz * drift - lk.z, lb, camDist, focal, cx, cy);
           pts[s] = p;
           if (p && p.x > -200 && p.x < state.width + 200 && p.y > -200 && p.y < state.height + 200) {
             sumX += p.x; sumY += p.y; count++;
@@ -7657,8 +8192,12 @@
           const rad = Math.min(screenR * 1.08, 4000);
           ctx.save();
           ctx.translate(coreP.x, coreP.y);
-          ctx.rotate(obj.pa || 0);
-          ctx.scale(1, 0.74 + 0.2 * Math.cos(obj.inc || 0.5));
+          const ax = axis.x * basis.rx + axis.y * basis.ry + axis.z * basis.rz;
+          const ay = axis.x * basis.ux + axis.y * basis.uy + axis.z * basis.uz;
+          const s2 = Math.min(1, ax * ax + ay * ay);
+          const q0 = obj.axisRatio || 0.72;
+          ctx.rotate(Math.atan2(-ay, ax) + Math.PI / 2);
+          ctx.scale(1, Math.sqrt(q0 * q0 * s2 + 1 - s2));
           ctx.globalAlpha = texFade;
           ctx.drawImage(tex.light, -rad, -rad, rad * 2, rad * 2);
           ctx.restore();
@@ -7682,7 +8221,8 @@
           const p2b = projectRel(rx - e2[0], ry - e2[1], rz - e2[2], basis, camDist, focal, cx, cy);
           if (p1a && p1b && p2a && p2b) {
             const a1x = (p1a.x - p1b.x) / T, a1y = (p1a.y - p1b.y) / T;
-            const a2x = (p2a.x - p2b.x) / T, a2y = (p2a.y - p2b.y) / T;
+            // Image rows run downwards, i.e. along -e2: keeps the arms trailing the rotation
+            const a2x = (p2b.x - p2a.x) / T, a2y = (p2b.y - p2a.y) / T;
             const ccx = (p1a.x + p1b.x + p2a.x + p2b.x) * 0.25, ccy = (p1a.y + p1b.y + p2a.y + p2b.y) * 0.25;
             ctx.save();
             ctx.setTransform(dpr * a1x, dpr * a1y, dpr * a2x, dpr * a2y, dpr * ccx, dpr * ccy);
@@ -8045,7 +8585,7 @@
       let photoDone = false;
       if (CosmicGL.ok && state.gpuFx && r >= 10) {
         const cells = isSupergiant ? 3.2 : isHypergiant ? 14 : 42;
-        const img = CosmicGL.renderBodyCached('star:' + star.id, { type: 6, light: [0, 0, 1], spin: t * 0.02, seed: (hashString(star.id) % 97) * 0.31, c1: [cr / 255, cg / 255, cb / 255], cells, margin: 1 }, r);
+        const img = CosmicGL.renderBodyCached('star:' + star.id, { type: 6, light: [0, 0, 1], body: bodyMatrix((star.id === 'sol' && solarBodyAxes('태양', state.simYears)) || genericBodyAxes('star-' + star.id, 0.2, 1.1), getCameraBasis(state.yaw, state.pitch)), seed: (hashString(star.id) % 97) * 0.31, c1: [cr / 255, cg / 255, cb / 255], cells, margin: 1 }, r);
         if (img) {
           ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, -r, -r, r * 2, r * 2);
           photoDone = true;
@@ -8705,6 +9245,33 @@
 
     const MOON_STYLE = { type: 3, c1: [0.64, 0.64, 0.66], c2: [0.36, 0.36, 0.38], c3: [0.92, 0.92, 0.94], cells: 4.5, seed: 3.3, tilt: 0.1 };
 
+    function drawMoonSprite(m) {
+      let drawn = false;
+      if (m.r >= 5 && CosmicGL.ok && state.gpuFx) {
+        const half = m.r / 0.94;
+        const img = CosmicGL.renderBodyCached('moon', Object.assign({}, MOON_STYLE, { light: m.light, body: bodyMatrix(solarBodyAxes('달', state.simYears), m.basis), map: 'moon', margin: 0.94 }), half);
+        if (img) {
+          ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, m.x - half, m.y - half, half * 2, half * 2);
+          drawn = true;
+        }
+      }
+      if (!drawn) {
+        const g = ctx.createRadialGradient(m.x + m.lx * m.r * 0.4, m.y + m.ly * m.r * 0.4, m.r * 0.1, m.x, m.y, m.r);
+        g.addColorStop(0, '#eef2f8');
+        g.addColorStop(0.65, '#a8b0be');
+        g.addColorStop(1, '#262b36');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (m.label) {
+        ctx.font = '10px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
+        ctx.fillText(m.name, m.x + m.r + 4, m.y + 3);
+      }
+    }
+
     function drawStarSystem(star, lookX, lookY, lookZ, basis, camDist, focal, cx, cy, viewRadius) {
       const unitLy = 1.6e-5;
       const dynStar = getDynamicPos(star, state.simYears);
@@ -8777,8 +9344,8 @@
             for (let k = 0; k < belt.length; k++) {
               const p = belt[k];
               const ang = p.ang + (state.simYears / p.periodYr) * Math.PI * 2;
-              const prR = p.r * unitLy;
-              const pt = projectRel(rx + Math.cos(ang) * prR, ry + p.y * unitLy, rz + Math.sin(ang) * prR, basis, camDist, focal, cx, cy);
+              const prR = p.r * unitLy, ex = Math.cos(ang) * prR, ey = Math.sin(ang) * prR, ez = p.y * unitLy;
+              const pt = projectRel(rx + ex, ry + ey * SIN_OBL + ez * COS_OBL, rz - ey * COS_OBL + ez * SIN_OBL, basis, camDist, focal, cx, cy);
               if (!pt || pt.x < -10 || pt.x > state.width + 10 || pt.y < -10 || pt.y > state.height + 10) continue;
               ctx.fillStyle = `rgba(${colRgb}, ${(p.a * beltFade).toFixed(3)})`;
               ctx.fillRect(pt.x, pt.y, p.sz, p.sz);
@@ -8791,7 +9358,6 @@
       // 2) Keplerian Eccentric & Inclined Planetary Orbits (Clickable -> Close Planetary Orbit Lock!)
       state.planetHits = [];
       const planets = getStarPlanets(star);
-      const starUnitR = getStarOrbitRadiusUnits(star);
       for (let i = 0; i < planets.length; i++) {
         const pl = planets[i];
         const isFocusedPlanet = Boolean(
@@ -8799,28 +9365,11 @@
           state.focusedPlanet.star.id === star.id &&
           state.focusedPlanet.index === i
         );
-        // Ensure procedural exoplanets around giant/supergiant stars orbit safely outside the star's photosphere
-        const effOrbit = (!star.planets && starUnitR > 0.25)
-          ? Math.max(pl.r, starUnitR * 1.55 + i * 0.55)
-          : pl.r;
-        const aR = effOrbit * unitLy;
-        const e = pl.ecc || 0.03;
-        const inc = (pl.incDeg || 0) * DEG;
-        const cosInc = Math.cos(inc), sinInc = Math.sin(inc);
-        const bR = aR * Math.sqrt(1 - e * e);
-        const cOff = aR * e;
-
-        // Real orbital period in Earth years (Kepler's 3rd Law fallback for procedural exoplanets)
-        const periodYr = pl.periodYr || (pl.speed ? (1.0 / pl.speed) : Math.pow(effOrbit, 1.5));
-        const phase = pl.phase !== undefined ? pl.phase : (i * 1.45);
-
-        // Solve Kepler's Equation M = E - e*sin(E) at current simYears
-        const M = (phase + (state.simYears / periodYr) * Math.PI * 2) % (Math.PI * 2);
-        const E = solveKepler(M, e);
-        const px0 = aR * Math.cos(E) - cOff;
-        const pz0 = bR * Math.sin(E);
-        const py = pz0 * sinInc;
-        const pz = pz0 * cosInc;
+        const orb = planetOrbit(star, pl, i, state.simYears);
+        const aR = orb.r * unitLy;
+        const E = solveKepler(orb.M, orb.e);
+        const here = orbitPoint(orb, aR, E);
+        const px0 = here.x, py = here.y, pz = here.z;
 
         // Draw subtle full orbit guide + bright tapered orbital trail behind planet (hide focused planet's own trail so it never slices its disc/rings)
         if (!isFocusedPlanet && (!state.focusedPlanet || state.logScale > -4.9)) {
@@ -8828,13 +9377,9 @@
           ctx.lineWidth = pl.hab ? 1.0 : 0.75;
           ctx.beginPath();
           let started = false;
-          for (let s = 0; s <= 64; s++) {
-            const Es = (s / 64) * Math.PI * 2;
-            const ox = aR * Math.cos(Es) - cOff;
-            const oz0 = bR * Math.sin(Es);
-            const oy = oz0 * sinInc;
-            const oz = oz0 * cosInc;
-            const p = projectRel(rx + ox, ry + oy, rz + oz, basis, camDist, focal, cx, cy);
+          for (let s = 0; s <= 96; s++) {
+            const op = orbitPoint(orb, aR, (s / 96) * Math.PI * 2);
+            const p = projectRel(rx + op.x, ry + op.y, rz + op.z, basis, camDist, focal, cx, cy);
             if (!p) { started = false; continue; }
             if (!started) { ctx.moveTo(p.x, p.y); started = true; }
             else ctx.lineTo(p.x, p.y);
@@ -8848,9 +9393,8 @@
           let prevTp = projectRel(rx + px0, ry + py, rz + pz, basis, camDist, focal, cx, cy);
           for (let k = 1; k <= trailSegs; k++) {
             const Ek = E - (k / trailSegs) * trailSpan;
-            const ox = aR * Math.cos(Ek) - cOff;
-            const oz0 = bR * Math.sin(Ek);
-            const tp = projectRel(rx + ox, ry + oz0 * sinInc, rz + oz0 * cosInc, basis, camDist, focal, cx, cy);
+            const op = orbitPoint(orb, aR, Ek);
+            const tp = projectRel(rx + op.x, ry + op.y, rz + op.z, basis, camDist, focal, cx, cy);
             if (prevTp && tp) {
               const frac = 1 - k / trailSegs;
               ctx.strokeStyle = `rgba(${tr}, ${tg}, ${tb}, ${(0.56 * frac * frac).toFixed(3)})`;
@@ -8890,7 +9434,7 @@
           // Dramatic orbital close-up sphere sizing proportional to viewport & zoom!
           const minDim = Math.min(state.width, state.height);
           const tClose = Math.max(0, Math.min(1, (-4.1 - state.logScale) / 1.45));
-          const maxPlanetR = Math.min(126, minDim * (pl.ring ? 0.165 : 0.215));
+          const maxPlanetR = Math.min(230, minDim * (pl.ring ? 0.17 : 0.26));
           pr = pl.size * 2.2 + Math.pow(tClose, 0.85) * (maxPlanetR - pl.size * 2.2);
         } else {
           const zoomBoost = state.logScale < -4.0 ? Math.min(2.0, 1.0 + (-4.0 - state.logScale) * 1.1) : 1.0;
@@ -8946,18 +9490,40 @@
         }
 
         // True 3D light vector (planet → star) in camera space: x right, y up, z toward the viewer
-        const tsx = -px0, tsy = -py, tsz = -pz;
+        const tsx = -px0, tsy = -py, tsz = -pz; // sunlight direction at the planet
         let bLx = tsx * basis.rx + tsy * basis.ry + tsz * basis.rz;
         let bLy = tsx * basis.ux + tsy * basis.uy + tsz * basis.uz;
         let bLz = -(tsx * basis.fx + tsy * basis.fy + tsz * basis.fz);
         const bLl = Math.hypot(bLx, bLy, bLz) || 1;
         const bodyLight = [bLx / bLl, bLy / bLl, bLz / bLl];
-        if (isFocusedPlanet) {
-          // Close-up framing: preserve dramatic terminator & rich night city lights on Earth while never going pitch-black
-          const minZ = pl.name === '지구' || pl.hab ? -0.22 : 0.18;
-          if (bodyLight[2] < minZ) {
-            const k = Math.sqrt(Math.max(0, 1 - minZ * minZ)) / (Math.hypot(bodyLight[0], bodyLight[1]) || 1);
-            bodyLight[0] *= k; bodyLight[1] *= k; bodyLight[2] = minZ;
+        // The idle camera drift turns back before the scene is all night side (the phase itself is never faked)
+        if (isFocusedPlanet) state.focusLight = bodyLight;
+
+        // The Moon in its true direction from Earth, at true relative size close up (separation compressed to stay in frame)
+        let moonDraw = null;
+        if (pl.moon) {
+          const mg = moonGeocentric(state.simYears);
+          const sep = isFocusedPlanet ? (pr * 2.7) / pp.scale : pl.moon.r * unitLy;
+          const mp = projectRel(rx + px0 + mg.x * sep, ry + py + mg.y * sep, rz + pz + mg.z * sep, basis, camDist, focal, cx, cy);
+          if (mp) {
+            const mr = isFocusedPlanet ? pr * 0.2727 * (mp.scale / pp.scale) : pl.moon.size * Math.max(1, pr / pl.size * 0.8);
+            moonDraw = { x: mp.x, y: mp.y, r: mr, behind: mp.z > pp.z, light: bodyLight, basis, lx, ly, name: pl.moon.name, label: isFocusedPlanet && state.showLabels };
+            if (isFocusedPlanet) {
+              // One sidereal month of the real, inclined path
+              ctx.strokeStyle = 'rgba(180, 205, 235, 0.13)';
+              ctx.lineWidth = 0.85;
+              ctx.beginPath();
+              let on = false;
+              for (let k = 0; k <= 72; k++) {
+                const g = moonGeocentric(state.simYears + (k / 72 - 0.5) * 0.0748);
+                const q = projectRel(rx + px0 + g.x * sep, ry + py + g.y * sep, rz + pz + g.z * sep, basis, camDist, focal, cx, cy);
+                if (!q) { on = false; continue; }
+                if (on) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+                on = true;
+              }
+              ctx.stroke();
+            }
+            if (moonDraw.behind) drawMoonSprite(moonDraw);
           }
         }
 
@@ -8966,11 +9532,13 @@
         if (useGpuBody) {
           const bs = getBodyStyle(star, pl, i);
           const margin = pl.ring ? 0.37 : 0.86;
+          const bodyAx = (star.id === 'sol' && solarBodyAxes(pl.name, state.simYears)) || genericBodyAxes(star.id + ':' + i, bs.tilt || 0, (bs.spinRate || 0.08) * 30);
+          const map = star.id === 'sol' && pl.name === '지구' ? 'earth' : null;
           const half = pr / margin;
           let ringN = null;
           if (pl.ring) {
-            // Saturn's real 26.7° axial obliquity transformed into camera space
-            const wx = 0.414, wy = 0.893, wz = 0.175;
+            // Rings lie in the equator plane: Saturn's real pole, or the generic axis elsewhere
+            const { x: wx, y: wy, z: wz } = bodyAx.N;
             const rNx = wx * basis.rx + wy * basis.ry + wz * basis.rz;
             const rNy = wx * basis.ux + wy * basis.uy + wz * basis.uz;
             const rNz = -(wx * basis.fx + wy * basis.fy + wz * basis.fz);
@@ -8979,7 +9547,7 @@
           }
           const img = CosmicGL.renderBodyCached(
             'pl:' + star.id + ':' + i,
-            Object.assign({}, bs, { light: bodyLight, spin: state.time * (bs.spinRate || 0.08) + i * 1.3, margin, ring: Boolean(pl.ring), ringN }),
+            Object.assign({}, bs, { light: bodyLight, body: bodyMatrix(bodyAx, basis), map, cloudShift: (state.time * 0.00035) % 1, margin, ring: Boolean(pl.ring), ringN }),
             half
           );
           if (img) {
@@ -9180,51 +9748,7 @@
           ctx.restore();
         }
 
-        // Draw Moon orbiting Earth (27.32-day sidereal period — scales gracefully during Earth close-up!)
-        if (pl.moon) {
-          const m = pl.moon;
-          const mAng = (state.simYears / m.periodYr) * Math.PI * 2;
-          let mx, my, mr = m.size;
-          if (isFocusedPlanet) {
-            const orbitPx = pr * 1.92;
-            mx = pp.x + Math.cos(mAng) * orbitPx;
-            my = pp.y + Math.sin(mAng) * orbitPx * 0.36;
-            mr = Math.max(4.5, pr * 0.14);
-            ctx.strokeStyle = 'rgba(180, 205, 235, 0.16)';
-            ctx.lineWidth = 0.85;
-            ctx.beginPath();
-            ctx.ellipse(pp.x, pp.y, orbitPx, orbitPx * 0.36, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          } else {
-            const mR = m.r * unitLy;
-            const mp = projectRel(rx + px0 + Math.cos(mAng) * mR, ry + py + Math.sin(mAng) * mR * 0.09, rz + pz + Math.sin(mAng) * mR, basis, camDist, focal, cx, cy);
-            if (mp) { mx = mp.x; my = mp.y; }
-          }
-          let moonDrawn = false;
-          if (mx !== undefined && mr >= 8 && CosmicGL.ok && state.gpuFx) {
-            const mHalf = mr / 0.9;
-            const mImg = CosmicGL.renderBodyCached('moon:' + star.id + ':' + i, Object.assign({}, MOON_STYLE, { light: bodyLight, spin: mAng, margin: 0.9 }), mHalf);
-            if (mImg) {
-              ctx.drawImage(mImg.canvas, mImg.sx, mImg.sy, mImg.sw, mImg.sh, mx - mHalf, my - mHalf, mHalf * 2, mHalf * 2);
-              moonDrawn = true;
-            }
-          }
-          if (mx !== undefined && !moonDrawn) {
-            const mg = ctx.createRadialGradient(mx + lx * mr * 0.4, my + ly * mr * 0.4, mr * 0.1, mx, my, mr);
-            mg.addColorStop(0, '#eef2f8');
-            mg.addColorStop(0.65, '#a8b0be');
-            mg.addColorStop(1, '#262b36');
-            ctx.fillStyle = mg;
-            ctx.beginPath();
-            ctx.arc(mx, my, mr, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (mx !== undefined && isFocusedPlanet && state.showLabels) {
-            ctx.font = '10px system-ui, sans-serif';
-            ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
-            ctx.fillText(m.name, mx + mr + 4, my + 3);
-          }
-        }
+        if (moonDraw && !moonDraw.behind) drawMoonSprite(moonDraw);
 
         // Record large planet disc for background sky-landmark occlusion
         if (pr >= 14 && state.fgDiscs) {
@@ -9889,9 +10413,9 @@
         const galRefs = [];
         let gi = 0;
 
-        const pushGal = (raDeg, decDeg, distLy, hexCol, sz, kind, db, row) => {
+        const pushGal = (raDeg, decDeg, distLy, hexCol, sz, kind, db, row, at) => {
           if (gi >= galN || !Number.isFinite(raDeg) || !Number.isFinite(decDeg) || !Number.isFinite(distLy)) return;
-          const p = radecToXYZ(raDeg / 15, decDeg, distLy);
+          const p = at || radecToXYZ(raDeg / 15, decDeg, distLy);
           const [r, g, b] = hexToRgb(hexCol);
           const o = gi * 8;
           galArr[o] = p.x; galArr[o + 1] = p.y; galArr[o + 2] = p.z;
@@ -9903,11 +10427,51 @@
           gi++;
         };
 
+        // Catalogue rows that are one of the curated stars share its exact position, so markers never double up
+        const curatedStars = CATALOG.filter(o => o.cat === 'star' && o.dist > 0 && o.dist < 1e5 && !o.parentGalaxy)
+          .map(o => ({ o, ux: o.x / o.dist, uy: o.y / o.dist, uz: o.z / o.dist }));
+        const COS_MATCH = Math.cos(0.12 * DEG);
+        const skyArr = new Float32Array(this.starItems.length * 10);
+        const skySeen = new Map();
+        let si = 0;
+        this.starPos = new Map();
         for (let i = 0; i < this.starItems.length; i++) {
           const s = this.starItems[i];
+          const dist = s[3] || 150;
+          let p = radecToXYZ(s[1] / 15, s[2], dist);
+          let vel = null;
+          for (let k = 0; k < curatedStars.length; k++) {
+            const c = curatedStars[k];
+            if ((p.x * c.ux + p.y * c.uy + p.z * c.uz) / dist < COS_MATCH || dist > c.o.dist * 1.8 || dist < c.o.dist * 0.55) continue;
+            if (!REAL_KINEMATICS[c.o.id] && Number.isFinite(s[6]) && Number.isFinite(s[7])) {
+              REAL_KINEMATICS[c.o.id] = { pmRA: s[6], pmDec: s[7], rv: 0 };
+              STELLAR_VEL_CACHE.delete(c.o.id);
+            }
+            p = { x: c.o.x, y: c.o.y, z: c.o.z };
+            vel = getStellarPeculiarVel(c.o);
+            break;
+          }
           const sz = s[4] !== null ? Math.max(1.8, Math.min(7.5, 6.2 - s[4] * 0.55)) : 2.3;
-          pushGal(s[1], s[2], s[3] || 150, specColorFromText(s[5], null), sz, 0, 'star', s);
+          pushGal(s[1], s[2], dist, specColorFromText(s[5], null), sz, 0, 'star', s, p);
+          if (!vel) vel = spaceVelocity(s[1] / 15, s[2], dist, s[6] || 0, s[7] || 0, 0);
+          this.starPos.set(s[0], { p, vel });
+          if (s[4] === null) continue;
+          // Components of a double already counted in the brighter entry's magnitude
+          const cell = `${Math.round(s[1] * Math.cos(s[2] * DEG) * 60)}:${Math.round(s[2] * 60)}`;
+          if (skySeen.has(cell) && skySeen.get(cell) <= s[4]) continue;
+          skySeen.set(cell, s[4]);
+          const [cr, cg, cb] = hexToRgb(specColorFromText(s[5], null));
+          const o = si++ * 10;
+          const dl = Math.hypot(p.x, p.y, p.z);
+          skyArr[o] = p.x; skyArr[o + 1] = p.y; skyArr[o + 2] = p.z;
+          skyArr[o + 3] = cr / 255; skyArr[o + 4] = cg / 255; skyArr[o + 5] = cb / 255;
+          skyArr[o + 6] = vel.vx * 1e6; skyArr[o + 7] = vel.vy * 1e6; skyArr[o + 8] = vel.vz * 1e6;
+          skyArr[o + 9] = s[4] - 5 * Math.log10(dl / 32.6156);
         }
+        const starRows = gi;
+        if (CosmicGL.ok && CosmicGL.uploadStarSky) CosmicGL.uploadStarSky(skyArr.subarray(0, si * 10), si);
+        this.skyMags = this.starItems.map(s => s[4]);
+        buildConstellationFigures(this.starPos);
         for (let i = 0; i < this.exoHosts.length; i++) {
           const h = this.exoHosts[i];
           pushGal(h[1], h[2], h[3] || 320, specColorFromText(h[4], h[5]), 3.8 + Math.min(2.5, h[8].length * 0.45), 1, 'exo', h);
@@ -9964,7 +10528,7 @@
         this.extPickRefs = extRefs;
 
         if (CosmicGL.ok && CosmicGL.uploadRealCatalog) {
-          CosmicGL.uploadRealCatalog(galArr.subarray(0, gi * 8), gi, extArr.subarray(0, ei * 8), ei);
+          CosmicGL.uploadRealCatalog(galArr.subarray(0, gi * 8), gi, extArr.subarray(0, ei * 8), ei, starRows);
         }
       },
 
@@ -9972,18 +10536,17 @@
         if (!this.loaded || !state.showReal3D) return null;
         const ls = state.logScale;
         const useExt = ls >= 5.35;
-        if (!useExt && ls < -1.2) return null;
+        const skyOnly = !useExt && ls < -1.2; // inside a planetary system: pick from the visible night sky
         const pos = useExt ? this.extPickPos : this.galPickPos;
         const refs = useExt ? this.extPickRefs : this.galPickRefs;
         if (!pos || !refs.length) return null;
 
-        const unitScale = useExt ? 1e-6 : 1.0;
+        const unitScale = useExt ? 1e-6 / getCosmicScaleFactor(state.simYears) : 1.0;
         const viewRadius = Math.pow(10, ls);
         const camDist = viewRadius * 2.25 * unitScale;
-        const basis = getCameraBasis(state.yaw, state.pitch);
-        const lookX = (state.anchor.x + state.freeOffset.x) * unitScale;
-        const lookY = (state.anchor.y + state.freeOffset.y) * unitScale;
-        const lookZ = (state.anchor.z + state.freeOffset.z) * unitScale;
+        const view = { basis: getCameraBasis(state.yaw, state.pitch), look: { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z } };
+        const { basis, look } = useExt ? view : localFrameView(view.look, view.basis, state.simYears);
+        const lookX = look.x * unitScale, lookY = look.y * unitScale, lookZ = look.z * unitScale;
         const cx = state.width * 0.5, cy = state.height * 0.5;
         const focal = Math.min(state.width, state.height) * 0.78;
         const maxR = window.innerWidth < 640 ? 22 : 15;
@@ -9992,9 +10555,10 @@
 
         let bestIdx = -1;
         let bestScore = Infinity;
-        const n = refs.length;
+        const n = skyOnly ? this.skyMags.length : refs.length;
         for (let i = 0; i < n; i++) {
           const o = i * 3;
+          if (skyOnly && !(this.skyMags[i] < 5.2)) continue;
           const vx = (pos[o] - lookX) + basis.fx * camDist;
           const vy = (pos[o + 1] - lookY) + basis.fy * camDist;
           const vz = (pos[o + 2] - lookZ) + basis.fz * camDist;
@@ -10009,7 +10573,7 @@
           const d2 = dx * dx + dy * dy;
           if (d2 <= maxR2) {
             // Prefer closer pixel match + nearer in depth
-            const score = d2 + Math.log10(Math.max(1e-3, cz / camDist + 1)) * 12;
+            const score = d2 + (skyOnly ? this.skyMags[i] * 14 : Math.log10(Math.max(1e-3, cz / camDist + 1)) * 12);
             if (score < bestScore) {
               bestScore = score;
               bestIdx = i;
@@ -10373,6 +10937,7 @@
               ecc: data.ecc || 0.1,
               incDeg: data.incDeg || 5.0,
               phase: (hashString(data.id) % 628) * 0.01,
+              aAU: data.aAU, nodeDeg: data.nodeDeg, argDeg: data.argDeg, maDeg: data.maDeg, elEpochJD: data.epochJD,
               isComet: /comet|혜성|halley|\b\d+p\/|\bc\//i.test(`${data.id} ${data.name} ${data.shortName} ${data.desc || ''}`)
             });
             idx = sol.planets.length - 1;
