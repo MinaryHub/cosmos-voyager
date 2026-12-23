@@ -6,6 +6,7 @@
   "description": "COSMOS VOYAGER — Interactive 3D Universe Navigator with real astrodynamics, live official astronomy APIs (SIMBAD/NASA/NED/JPL), 35,000+ real catalog objects, and warp drive",
   "scripts": {
     "dev": "npx serve .",
+    "build:css": "node scripts/build-css.mjs",
     "build:catalogs": "node scripts/build-catalogs.mjs",
     "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons public/data && cp -r icons public/icons && cp -r data public/data"
   }
