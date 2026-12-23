@@ -5,6 +5,13 @@
  *  2. OpenNGC (NGC.csv + addendum.csv)     -> data/openngc.json     (ALL ~14,000 NGC/IC/Messier DSOs)
  *  3. CDS SIMBAD TAP (Pulsars & BHs)       -> data/exotic.json      (ALL ~4,000 pulsars & black holes)
  *  4. CDS SIMBAD TAP (Naked-eye & Nearby)  -> data/bright-stars.json (~9,000+ real stars with parallax)
+ *  5. CDS SIMBAD TAP (3D galaxies & QSOs)  -> data/galaxies-3d.json
+ *
+ * Distances go through ./distances.mjs; the last column of each deep-sky row (distQ) says how they are known:
+ *   0 = measured, 1 = redshift (Hubble flow), 2 = estimated (no measurement exists in the source catalogue)
+ *
+ * Offline mode: `node scripts/build-catalogs.mjs --offline [--ongc=NGC.csv,addendum.csv]` re-derives distances from
+ * the JSON already in data/ (and OpenNGC CSVs on disk) without contacting any archive.
  */
 
 import fs from 'node:fs';
@@ -13,28 +20,12 @@ import path from 'node:path';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const PC_TO_LY = 3.261563777;
+import {
+  PC_TO_LY, KNOWN, KNOWN_GAL3D_MLY, Q_MEASURED, Q_REDSHIFT, Q_ESTIMATED, redshiftToComovingLy,
+  hostDistance, galaxyDistanceFromVelocity, estimateDiskDistance, angSepDeg
+} from './distances.mjs';
 
-// Standard Planck 2018 Lambda-CDM comoving distance (light-years) for redshift z
-function redshiftToComovingLy(z) {
-  if (!Number.isFinite(z) || z <= 0) return null;
-  if (z < 0.002) {
-    // Low-z Hubble law: d = c*z / H0 (H0 = 67.4 km/s/Mpc -> c/H0 = 14.525 Gly)
-    return z * 1.4525e10;
-  }
-  const cOverH0Ly = 1.4525e10; // c / (67.4 km/s/Mpc) in light-years
-  const Om = 0.315;
-  const Ol = 0.685;
-  const steps = Math.min(200, Math.max(24, Math.ceil(z * 40)));
-  const dz = z / steps;
-  let sum = 0;
-  for (let i = 0; i < steps; i++) {
-    const zi = (i + 0.5) * dz;
-    const zp1 = 1 + zi;
-    sum += dz / Math.sqrt(Om * zp1 * zp1 * zp1 + Ol);
-  }
-  return cOverH0Ly * sum;
-}
+const C_KMS = 299792.458;
 
 function round(v, d = 3) {
   if (!Number.isFinite(v)) return null;
@@ -86,8 +77,10 @@ async function buildExoplanets() {
     if (!r.hostname || !r.pl_name) continue;
     let h = hosts.get(r.hostname);
     if (!h) {
-      const distLy = Number.isFinite(r.sy_dist) && r.sy_dist > 0 ? r.sy_dist * PC_TO_LY : 320;
+      const known = Number.isFinite(r.sy_dist) && r.sy_dist > 0;
+      const distLy = known ? r.sy_dist * PC_TO_LY : estimateDiskDistance(r.hostname, r.ra, r.dec, { scaleHeight: 900, reach: 4000 }).ly;
       h = {
+        distQ: known ? Q_MEASURED : Q_ESTIMATED,
         name: r.hostname,
         ra: round(r.ra, 4),
         dec: round(r.dec, 4),
@@ -119,7 +112,7 @@ async function buildExoplanets() {
     .sort((a, b) => (a.distLy || 1e9) - (b.distLy || 1e9))
     .map((h) => {
       h.planets.sort((a, b) => ((a[2] ?? a[1] ?? 999) - (b[2] ?? b[1] ?? 999)));
-      return [h.name, h.ra, h.dec, h.distLy, h.sp, h.teff, h.rad, h.mass, h.planets];
+      return [h.name, h.ra, h.dec, h.distLy, h.sp, h.teff, h.rad, h.mass, h.planets, h.distQ];
     });
 
   const payload = {
@@ -127,7 +120,7 @@ async function buildExoplanets() {
     updated: new Date().toISOString().slice(0, 10),
     planetCount,
     hostCount: list.length,
-    fields: ['host', 'ra', 'dec', 'distLy', 'sp', 'teff', 'radSol', 'massSol', 'planets[name,periodYr,smaAU,radE,massE,eqT,ecc,year]'],
+    fields: ['host', 'ra', 'dec', 'distLy', 'sp', 'teff', 'radSol', 'massSol', 'planets[name,periodYr,smaAU,radE,massE,eqT,ecc,year]', 'distQ'],
     items: list
   };
   const outPath = path.join(DATA_DIR, 'exoplanets.json');
@@ -138,7 +131,8 @@ async function buildExoplanets() {
 // 2) OpenNGC (ALL NGC + IC + Messier deep-sky objects)
 async function buildOpenNGC() {
   console.log('2/4 Fetching OpenNGC (NGC.csv + addendum.csv)...');
-  const [ngcCsv, addCsv] = await Promise.all([
+  const local = (process.argv.find((a) => a.startsWith('--ongc=')) || '').slice(7).split(',').filter(Boolean);
+  const [ngcCsv, addCsv = ''] = local.length ? local.map((f) => fs.readFileSync(f, 'utf8')) : await Promise.all([
     fetchText('https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/NGC.csv'),
     fetchText('https://raw.githubusercontent.com/mattiaverga/OpenNGC/master/database_files/addendum.csv')
   ]);
@@ -184,25 +178,24 @@ async function buildOpenNGC() {
       const z = parseFloat(cols[idx.Redshift]);
       const radVel = parseFloat(cols[idx.RadVel]);
       const pax = parseFloat(cols[idx.Pax]);
+      const minAx = parseFloat(cols[idx.MinAx]);
+      const posAng = parseFloat(cols[idx.PosAng]);
       const hubble = (cols[idx.Hubble] || '').trim().slice(0, 10);
 
-      // Compute best physical distance in light-years
-      let distLy = null;
-      if (Number.isFinite(pax) && pax > 0.05) {
-        distLy = (1000 / pax) * PC_TO_LY;
-      } else if (Number.isFinite(z) && z > 0.00015) {
-        distLy = redshiftToComovingLy(z);
-      } else if (Number.isFinite(radVel) && radVel > 80) {
-        distLy = (radVel / 67.4) * 1e6 * PC_TO_LY;
-      } else if (type === 'G' || type === 'GPair' || type === 'GTrpl' || type === 'GGroup') {
-        // Empirical magnitude-distance estimate when redshift is absent in OpenNGC
-        const mEst = mag !== null ? mag : 14.0;
-        distLy = Math.min(2.5e9, Math.max(4e6, 3.5e7 * Math.pow(10, (mEst - 11.5) * 0.2)));
-      } else if (type === 'GCl') {
-        distLy = 32000;
-      } else {
-        distLy = 3800;
+      // Best physical distance (never a parallax for a galaxy, never a redshift for a Milky Way object)
+      const isGal = type === 'G' || type === 'GPair' || type === 'GTrpl' || type === 'GGroup';
+      let d = KNOWN[dispId] ? { ly: KNOWN[dispId], q: Q_MEASURED } : null;
+      if (!d && isGal) {
+        const v = Number.isFinite(radVel) ? radVel : Number.isFinite(z) ? z * C_KMS : NaN;
+        if (Number.isFinite(z) && z > 0.03) d = { ly: redshiftToComovingLy(z), q: Q_REDSHIFT };
+        else d = galaxyDistanceFromVelocity(dispId, ra, dec, v);
+        // No redshift at all: brightness-based estimate
+        if (!d) d = { ly: Math.min(2.5e9, Math.max(2e7, 3.5e7 * Math.pow(10, ((mag ?? 14.0) - 11.5) * 0.2))), q: Q_ESTIMATED };
       }
+      if (!d) d = hostDistance(dispId, ra, dec, type === 'GCl');
+      if (!d && Number.isFinite(pax) && pax > 0.05) d = { ly: (1000 / pax) * PC_TO_LY, q: Q_MEASURED };
+      if (!d) d = estimateDiskDistance(dispId, ra, dec, type === 'GCl' ? { scaleHeight: 9000, reach: 60000 } : { scaleHeight: 260, reach: 12000 });
+      const distLy = d.ly;
 
       items.push([
         dispId,
@@ -213,7 +206,10 @@ async function buildOpenNGC() {
         Math.round(distLy),
         mag,
         Number.isFinite(majAx) ? round(majAx, 2) : null,
-        hubble
+        hubble,
+        isGal && Number.isFinite(minAx) ? round(minAx, 2) : null,
+        isGal && Number.isFinite(posAng) ? Math.round(posAng) : null,
+        d.q
       ]);
     }
   }
@@ -230,7 +226,7 @@ async function buildOpenNGC() {
     source: 'OpenNGC (NGC/IC/Messier)',
     updated: new Date().toISOString().slice(0, 10),
     count: items.length,
-    fields: ['id', 'label', 'type', 'ra', 'dec', 'distLy', 'mag', 'majArcmin', 'morph'],
+    fields: ['id', 'label', 'type', 'ra', 'dec', 'distLy', 'mag', 'majArcmin', 'morph', 'minArcmin', 'posAngle', 'distQ'],
     items
   };
   const outPath = path.join(DATA_DIR, 'openngc.json');
@@ -255,20 +251,35 @@ async function buildExotic() {
     const [rawId, otype, ra, dec, plx, z, sp] = row;
     if (!rawId || !Number.isFinite(ra) || !Number.isFinite(dec)) continue;
     const id = String(rawId).replace(/\s+/g, ' ').trim();
-    let distLy = 8500;
-    if (Number.isFinite(plx) && plx > 0.05) {
-      distLy = Math.min(2e5, (1000 / plx) * PC_TO_LY);
-    } else if (Number.isFinite(z) && z > 0.001) {
-      distLy = redshiftToComovingLy(z);
-    }
+    let d = null;
+    if (Number.isFinite(plx) && plx > 0.05) d = { ly: Math.min(2e5, (1000 / plx) * PC_TO_LY), q: Q_MEASURED };
+    else if (Number.isFinite(z) && z > 0.001) d = { ly: redshiftToComovingLy(z), q: Q_REDSHIFT };
     const kind = (otype === 'BH' || otype === 'BH?' || otype === 'HXB') ? 'BH' : 'PSR';
-    items.push([id, kind, round(ra, 4), round(dec, 4), Math.round(distLy), (sp || '').trim().slice(0, 10)]);
+    if (!d) d = exoticDistance(id, kind, ra, dec);
+    items.push([id, kind, round(ra, 4), round(dec, 4), Math.round(d.ly), (sp || '').trim().slice(0, 10), d.q]);
   }
+  writeExotic(items);
+}
+
+// Pulsars & X-ray binaries without parallax: host galaxy / globular cluster membership first, disk model last
+let globulars = null;
+function exoticDistance(id, kind, ra, dec) {
+  if (!globulars) {
+    globulars = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'openngc.json'), 'utf8')).items.filter((n) => n[2] === 'GCl' && n[11] === Q_MEASURED && n[5] < 3e5);
+  }
+  const host = hostDistance(id, ra, dec);
+  if (host) return host;
+  const gc = globulars.find((n) => angSepDeg(ra, dec, n[3], n[4]) < 0.08);
+  if (gc) return { ly: gc[5], q: Q_MEASURED };
+  return estimateDiskDistance(id, ra, dec, { scaleHeight: kind === 'BH' ? 700 : 1300, reach: 15000 });
+}
+
+function writeExotic(items) {
   const payload = {
     source: 'CDS SIMBAD (Pulsars & Black Holes)',
     updated: new Date().toISOString().slice(0, 10),
     count: items.length,
-    fields: ['id', 'kind', 'ra', 'dec', 'distLy', 'sp'],
+    fields: ['id', 'kind', 'ra', 'dec', 'distLy', 'sp', 'distQ'],
     items
   };
   const outPath = path.join(DATA_DIR, 'exotic.json');
@@ -385,17 +396,30 @@ async function buildGalaxies3D() {
       const id = String(rawId).replace(/\s+/g, ' ').trim();
       if (seen.has(id)) continue;
       seen.add(id);
-      const distMly = redshiftToComovingLy(z) / 1e6;
+      const distMly = gal3dDistanceMly(id, ra, dec, z, otype === 'QSO');
       if (!Number.isFinite(distMly) || distMly <= 0) continue;
       // Compact 5-tuple: [id, raDeg, decDeg, distMly, kind(0=G, 1=QSO)]
-      items.push([id, round(ra, 3), round(dec, 3), round(distMly, 1), otype === 'QSO' ? 1 : 0]);
+      items.push([id, round(ra, 3), round(dec, 3), round(distMly, distMly < 10 ? 3 : 1), otype === 'QSO' ? 1 : 0]);
     }
   }
+  writeGalaxies3D(items);
+}
+
+function gal3dDistanceMly(id, ra, dec, z, isQso) {
+  if (KNOWN_GAL3D_MLY[id]) return KNOWN_GAL3D_MLY[id];
+  const ngc = KNOWN[id.replace(/^(NGC|IC)\s+/, '$1 ')];
+  if (ngc) return ngc / 1e6;
+  const d = !isQso && z < 0.045 ? galaxyDistanceFromVelocity(id, ra, dec, z * C_KMS) : { ly: redshiftToComovingLy(z) };
+  return d.ly / 1e6;
+}
+
+function writeGalaxies3D(items) {
 
   const payload = {
     source: 'CDS SIMBAD / SDSS / HyperLEDA (3D Spectroscopic Galaxies & Quasars)',
     updated: new Date().toISOString().slice(0, 10),
     count: items.length,
+    refined: true,
     fields: ['id', 'ra', 'dec', 'distMly', 'isQso'],
     items
   };
@@ -404,8 +428,53 @@ async function buildGalaxies3D() {
   console.log(`  -> Wrote ${outPath}: ${items.length} real 3D galaxies & quasars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
 }
 
+// Re-derive distances from the committed JSON (no network)
+function refineOffline() {
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8'));
+
+  const exo = read('exoplanets.json');
+  for (const h of exo.items) {
+    if (h[9] !== undefined) continue;
+    const missing = h[3] === 320;
+    if (missing) h[3] = round(estimateDiskDistance(h[0], h[1], h[2], { scaleHeight: 900, reach: 4000 }).ly, 2);
+    h[9] = missing ? Q_ESTIMATED : Q_MEASURED;
+  }
+  if (!exo.fields.includes('distQ')) exo.fields.push('distQ');
+  fs.writeFileSync(path.join(DATA_DIR, 'exoplanets.json'), JSON.stringify(exo));
+
+  writeExotic(read('exotic.json').items.map(([id, kind, ra, dec, ly, sp, q]) => {
+    if (q !== undefined) return [id, kind, ra, dec, ly, sp, q];
+    const d = ly === 8500 ? exoticDistance(id, kind, ra, dec) : { ly, q: ly > 3e6 ? Q_REDSHIFT : Q_MEASURED };
+    return [id, kind, ra, dec, Math.round(d.ly), sp, d.q];
+  }));
+
+  const gal = read('galaxies-3d.json');
+  if (!gal.refined) {
+    writeGalaxies3D(gal.items.map(([id, ra, dec, mly, qso]) => {
+      const z = redshiftFromComovingLy(mly * 1e6);
+      const d = gal3dDistanceMly(id, ra, dec, z, qso === 1);
+      return [id, ra, dec, round(d, d < 10 ? 3 : 1), qso];
+    }));
+  }
+}
+
+function redshiftFromComovingLy(ly) {
+  if (ly < 2.9e7) return ly / 1.4525e10; // the linear law these rows were built with
+  let lo = 0, hi = 12;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (redshiftToComovingLy(mid) < ly) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
 async function main() {
   const t0 = Date.now();
+  if (process.argv.includes('--offline')) {
+    if (process.argv.some((a) => a.startsWith('--ongc='))) await buildOpenNGC();
+    refineOffline();
+    return;
+  }
   await buildExoplanets();
   await buildOpenNGC();
   await buildExotic();
