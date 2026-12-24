@@ -61,6 +61,7 @@ App Store, Google Play, 데스크톱용 스크린샷과 피처 그래픽은 [`sc
 - 별·외계행성·성운·은하: CDS SIMBAD, NASA Exoplanet Archive, [OpenNGC](https://github.com/mattiaverga/OpenNGC) (CC-BY-SA-4.0)
 - 지구·달 지도: NASA Visible Earth / LRO 영상 ([three-globe](https://github.com/vasturiano/three-globe), [globe.gl](https://github.com/vasturiano/globe.gl) 예제에 포함된 파일을 가공, MIT)
 - 거리가 측정되지 않은 카탈로그 천체는 통계적 추정값을 쓰며, 정보 패널에 `통계적 추정`으로 표시합니다.
+- 카탈로그는 열 단위 파일 `data/*.cols.json`로 저장합니다(형식: `scripts/columns.mjs`). 첫 화면에 필요한 별은 `stars-sky`에 따로 두어 먼저 받습니다. `npm run build:catalogs`로 다시 만들며, `-- --offline`을 붙이면 네트워크 없이 기존 파일만 정리합니다.
 - 유틸리티 클래스를 추가하거나 바꾼 뒤에는 `npm run build:css`로 `index.html` 안의 CSS를 다시 만듭니다. CDN 스크립트는 쓰지 않습니다.
 - `?gfx=high`를 붙이면 자동 화질 조절을 끕니다.
 

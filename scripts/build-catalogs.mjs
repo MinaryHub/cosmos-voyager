@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
  * Builds compact real-astronomy static catalogs for COSMOS VOYAGER from official archives:
- *  1. NASA Exoplanet Archive (pscomppars)  -> data/exoplanets.json  (ALL ~6,400+ confirmed exoplanets)
- *  2. OpenNGC (NGC.csv + addendum.csv)     -> data/openngc.json     (ALL ~14,000 NGC/IC/Messier DSOs)
- *  3. CDS SIMBAD TAP (Pulsars & BHs)       -> data/exotic.json      (ALL ~4,000 pulsars & black holes)
- *  4. CDS SIMBAD TAP (Naked-eye & Nearby)  -> data/bright-stars.json (~9,000+ real stars with parallax)
- *  5. CDS SIMBAD TAP (3D galaxies & QSOs)  -> data/galaxies-3d.json
+ *  1. NASA Exoplanet Archive (pscomppars)  -> data/exoplanets.cols.json  (ALL ~6,400+ confirmed exoplanets)
+ *  2. OpenNGC (NGC.csv + addendum.csv)     -> data/openngc.cols.json     (ALL ~14,000 NGC/IC/Messier DSOs)
+ *  3. CDS SIMBAD TAP (Pulsars & BHs)       -> data/exotic.cols.json      (ALL ~4,000 pulsars & black holes)
+ *  4. CDS SIMBAD TAP (Naked-eye & Nearby)  -> data/stars-sky.cols.json + stars-rest.cols.json (~11,000 real stars with parallax)
+ *  5. CDS SIMBAD TAP (3D galaxies & QSOs)  -> data/galaxies-3d.cols.json
+ *
+ * Files are written column by column, see ./columns.mjs.
  *
  * Distances go through ./distances.mjs; the last column of each deep-sky row (distQ) says how they are known:
  *   0 = measured, 1 = redshift (Hubble flow), 2 = estimated (no measurement exists in the source catalogue)
  *
  * Offline mode: `node scripts/build-catalogs.mjs --offline [--ongc=NGC.csv,addendum.csv]` re-derives distances from
- * the JSON already in data/ (and OpenNGC CSVs on disk) without contacting any archive.
+ * the files already in data/ (and OpenNGC CSVs on disk) without contacting any archive.
  */
 
 import fs from 'node:fs';
@@ -24,6 +26,24 @@ import {
   PC_TO_LY, KNOWN, KNOWN_GAL3D_MLY, Q_MEASURED, Q_REDSHIFT, Q_ESTIMATED, redshiftToComovingLy,
   hostDistance, galaxyDistanceFromVelocity, estimateDiskDistance, angSepDeg
 } from './distances.mjs';
+import { packColumns, unpackColumns, packStars, unpackStars } from './columns.mjs';
+
+const fileOf = (name) => path.join(DATA_DIR, `${name}.cols.json`);
+function save(name, payload) {
+  fs.writeFileSync(fileOf(name), JSON.stringify(payload));
+  return `${fileOf(name)} (${(fs.statSync(fileOf(name)).size / 1024).toFixed(1)} KB)`;
+}
+const load = (name) => JSON.parse(fs.readFileSync(fileOf(name), 'utf8'));
+const writeCatalog = (name, { items, ...meta }) => save(name, { ...meta, cols: packColumns(items) });
+function readCatalog(name) {
+  const { cols, ...meta } = load(name);
+  return { ...meta, items: unpackColumns(cols) };
+}
+function writeStars(payload) {
+  const { sky, rest } = packStars(payload);
+  return `${save('stars-sky', sky)} + ${save('stars-rest', rest)}`;
+}
+const readStars = () => unpackStars(load('stars-sky'), load('stars-rest'));
 
 const C_KMS = 299792.458;
 
@@ -123,9 +143,7 @@ async function buildExoplanets() {
     fields: ['host', 'ra', 'dec', 'distLy', 'sp', 'teff', 'radSol', 'massSol', 'planets[name,periodYr,smaAU,radE,massE,eqT,ecc,year]', 'distQ'],
     items: list
   };
-  const outPath = path.join(DATA_DIR, 'exoplanets.json');
-  fs.writeFileSync(outPath, JSON.stringify(payload));
-  console.log(`  -> Wrote ${outPath}: ${planetCount} exoplanets across ${list.length} host stars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  console.log(`  -> Wrote ${writeCatalog('exoplanets', payload)}: ${planetCount} exoplanets across ${list.length} host stars`);
 }
 
 // 2) OpenNGC (ALL NGC + IC + Messier deep-sky objects)
@@ -229,9 +247,7 @@ async function buildOpenNGC() {
     fields: ['id', 'label', 'type', 'ra', 'dec', 'distLy', 'mag', 'majArcmin', 'morph', 'minArcmin', 'posAngle', 'distQ'],
     items
   };
-  const outPath = path.join(DATA_DIR, 'openngc.json');
-  fs.writeFileSync(outPath, JSON.stringify(payload));
-  console.log(`  -> Wrote ${outPath}: ${items.length} NGC/IC/Messier objects (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  console.log(`  -> Wrote ${writeCatalog('openngc', payload)}: ${items.length} NGC/IC/Messier objects`);
 }
 
 // 3) CDS SIMBAD Pulsars & Black Holes (ALL cataloged pulsars + BHs)
@@ -265,7 +281,7 @@ async function buildExotic() {
 let globulars = null;
 function exoticDistance(id, kind, ra, dec) {
   if (!globulars) {
-    globulars = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'openngc.json'), 'utf8')).items.filter((n) => n[2] === 'GCl' && n[11] === Q_MEASURED && n[5] < 3e5);
+    globulars = readCatalog('openngc').items.filter((n) => n[2] === 'GCl' && n[11] === Q_MEASURED && n[5] < 3e5);
   }
   const host = hostDistance(id, ra, dec);
   if (host) return host;
@@ -282,9 +298,7 @@ function writeExotic(items) {
     fields: ['id', 'kind', 'ra', 'dec', 'distLy', 'sp', 'distQ'],
     items
   };
-  const outPath = path.join(DATA_DIR, 'exotic.json');
-  fs.writeFileSync(outPath, JSON.stringify(payload));
-  console.log(`  -> Wrote ${outPath}: ${items.length} pulsars & black holes (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  console.log(`  -> Wrote ${writeCatalog('exotic', payload)}: ${items.length} pulsars & black holes`);
 }
 
 // 4) CDS SIMBAD Naked-Eye & Bright Real Stars (V <= 6.5) + Nearest Real Stars (within ~65 ly)
@@ -355,9 +369,7 @@ async function buildBrightStars() {
     fields: ['id', 'ra', 'dec', 'distLy', 'magV', 'sp', 'pmra', 'pmdec'],
     items
   };
-  const outPath = path.join(DATA_DIR, 'bright-stars.json');
-  fs.writeFileSync(outPath, JSON.stringify(payload));
-  console.log(`  -> Wrote ${outPath}: ${items.length} real bright/nearby stars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  console.log(`  -> Wrote ${writeStars(payload)}: ${items.length} real bright/nearby stars`);
 }
 
 // 5) Real 3D Cosmic Web — 20,000 Spectroscopic Galaxies & Quasars (Local Supercluster -> Laniakea -> Sloan Great Wall -> High-z)
@@ -425,10 +437,15 @@ function writeGalaxies3D(items) {
     fields: ['id', 'ra', 'dec', 'distMly', 'isQso'],
     items
   };
-  const outPath = path.join(DATA_DIR, 'galaxies-3d.json');
-  fs.writeFileSync(outPath, JSON.stringify(payload));
-  console.log(`  -> Wrote ${outPath}: ${items.length} real 3D galaxies & quasars (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`);
+  console.log(`  -> Wrote ${writeCatalog('galaxies-3d', payload)}: ${items.length} real 3D galaxies & quasars`);
 }
+
+// Naked-eye neighbours that come from the parallax query, which has no magnitudes (V from XHIP, VizieR V/137D)
+const HIPPARCOS_V = {
+  'gam Cep': 3.21, 'iot Per': 4.05, '36 UMa': 4.82, 'del Tri': 4.84, 'm Tau': 4.91, '111 Tau': 5, '47 UMa': 5.03, '9 Pup': 5.16,
+  'b Aql': 5.17, 'psi05 Aur': 5.24, 'HD 55575': 5.54, 'HD 3443': 5.57, 'HD 190360': 5.73, 'HD 16160': 5.79, 'psi Ser': 5.86,
+  'HD 193664': 5.91, 'rho01 Cnc': 5.96, 'HD 111395': 6.29, 'HD 182488': 6.37, 'HD 158633': 6.44, 'HD 115404': 6.49, 'HD 122064': 6.49
+};
 
 // Naked-eye doubles that SIMBAD lists without a parallax on the combined entry (Hipparcos values)
 function addMissingBrightStars(items) {
@@ -442,14 +459,13 @@ function addMissingBrightStars(items) {
   ];
   const known = new Set(items.map((s) => s[0]));
   for (const row of rows) if (!known.has(row[0])) items.push(row);
+  for (const s of items) if (s[4] === null && HIPPARCOS_V[s[0]]) s[4] = HIPPARCOS_V[s[0]];
   items.sort((a, b) => (a[4] ?? 99) - (b[4] ?? 99));
 }
 
-// Re-derive distances from the committed JSON (no network)
+// Re-derive distances from the committed files (no network)
 function refineOffline() {
-  const read = (f) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8'));
-
-  const exo = read('exoplanets.json');
+  const exo = readCatalog('exoplanets');
   for (const h of exo.items) {
     if (h[9] !== undefined) continue;
     const missing = h[3] === 320;
@@ -457,20 +473,20 @@ function refineOffline() {
     h[9] = missing ? Q_ESTIMATED : Q_MEASURED;
   }
   if (!exo.fields.includes('distQ')) exo.fields.push('distQ');
-  fs.writeFileSync(path.join(DATA_DIR, 'exoplanets.json'), JSON.stringify(exo));
+  writeCatalog('exoplanets', exo);
 
-  writeExotic(read('exotic.json').items.map(([id, kind, ra, dec, ly, sp, q]) => {
+  writeExotic(readCatalog('exotic').items.map(([id, kind, ra, dec, ly, sp, q]) => {
     if (q !== undefined) return [id, kind, ra, dec, ly, sp, q];
     const d = ly === 8500 ? exoticDistance(id, kind, ra, dec) : { ly, q: ly > 3e6 ? Q_REDSHIFT : Q_MEASURED };
     return [id, kind, ra, dec, Math.round(d.ly), sp, d.q];
   }));
 
-  const stars = read('bright-stars.json');
+  const stars = readStars();
   addMissingBrightStars(stars.items);
   stars.count = stars.items.length;
-  fs.writeFileSync(path.join(DATA_DIR, 'bright-stars.json'), JSON.stringify(stars));
+  writeStars(stars);
 
-  const gal = read('galaxies-3d.json');
+  const gal = readCatalog('galaxies-3d');
   if (!gal.refined) {
     writeGalaxies3D(gal.items.map(([id, ra, dec, mly, qso]) => {
       const z = redshiftFromComovingLy(mly * 1e6);

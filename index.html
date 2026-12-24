@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="booting">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,6 +9,8 @@
   <meta property="og:description" content="행성 초근접 공전(지구 밤면 불빛·토성 고리 그림자), 모바일 자이로 시선, NASA 천체 음향, 상대론적 워프, 무인 우주 다큐멘터리로 우주 끝까지 탐험하세요." />
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#010308" />
+  <!-- The night sky's stars are asked for before anything else, so they are in place by the first frame -->
+  <script>window.skyFile = fetch('/data/stars-sky.cols.json', { priority: 'high' }).then(r => r.ok ? r.json() : null).catch(() => null);</script>
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -165,6 +167,19 @@
     .tele b { font-weight: 400; color: var(--muted-foreground); margin-right: 4px; }
     .tele span { white-space: nowrap; }
     @media (max-width: 639px) { .tele { gap: 0 8px; font-size: 10px; line-height: 15px; } .tele b { margin-right: 3px; } }
+    /* Until the first frame is on screen: panels stay out of the way and a small Sun waits where the real one will appear.
+       Transform animations run off the main thread, so they keep moving while the page is busy */
+    .booting #sidebar-panel, .booting #inspector-card, .booting #btn-open-inspector { visibility: hidden; }
+    #boot { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; }
+    .booting #boot { opacity: 1; }
+    #boot i { position: absolute; border-radius: 50%; }
+    #boot .sun { left: -6px; top: -6px; width: 12px; height: 12px; background: #fff3d6; box-shadow: 0 0 14px 4px rgba(255, 206, 128, 0.75), 0 0 60px 18px rgba(255, 170, 80, 0.28); }
+    #boot .orbit { border: 1px solid rgba(160, 198, 240, 0.20); left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: scaleY(0.36) rotate(0deg); animation: boot-orbit var(--t) linear infinite; }
+    #boot .orbit::after { content: ''; position: absolute; left: -3px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #cfe6ff; transform: rotate(0deg) scaleY(2.778); animation: boot-planet var(--t) linear infinite; }
+    #boot p { position: absolute; top: 74px; left: -140px; width: 280px; margin: 0; text-align: center; font-size: 12px; letter-spacing: 0.08em; color: var(--muted-foreground); }
+    @keyframes boot-orbit { to { transform: scaleY(0.36) rotate(360deg); } }
+    @keyframes boot-planet { to { transform: rotate(-360deg) scaleY(2.778); } } /* undoes the tilt, so the dot stays round */
+    @media (prefers-reduced-motion: reduce) { #boot .orbit, #boot .orbit::after { animation: none; } }
     /* Blurring what is behind the panels again on every frame is the first thing to go on a slow GPU */
     .low-fx .panel-glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--background) 84%, transparent); }
     @keyframes subtlePulse {
@@ -178,6 +193,10 @@
   <main id="app-root" class="relative w-full h-screen h-[100dvh] overflow-hidden">
     <!-- Full-bleed 3D Space Canvas -->
     <canvas id="cosmos-canvas" aria-label="3D 우주 항법 시뮬레이션 캔버스"></canvas>
+    <div id="boot" role="status">
+      <i class="orbit" style="--r:52px;--t:2.6s"></i><i class="orbit" style="--r:92px;--t:5.2s"></i><i class="sun"></i>
+      <p>우주를 펼치는 중</p>
+    </div>
 
     <!-- Top Floating Optical Visor Telemetry Strip -->
     <header class="pointer-events-none fixed top-0 left-0 right-0 z-30 px-2 sm:px-3.5 safe-top pb-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
@@ -400,7 +419,7 @@
 
         <!-- Sort & Count Strip -->
         <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs text-[var(--muted-foreground)] shrink-0">
-          <span id="catalog-count" class="tabular">0개 천체</span>
+          <span id="catalog-count" class="tabular"></span>
           <div class="flex items-center gap-1.5">
             <label for="sort-select" class="sr-only">정렬</label>
             <select id="sort-select" class="bg-transparent text-xs text-[var(--foreground)] outline-none cursor-pointer">
@@ -2553,9 +2572,12 @@
 
     // 2) Procedural Planetary Surface Textures (Earth continents+clouds+night lights, Jupiter bands+GRS, Mars, Venus, Ice Giants, Regolith)
     const PLANET_TEX_CACHE = new Map();
+    let planetTexMadeAt = -1;
     function getPlanetTexture(starId, pl) {
       const key = `${starId}-${pl.name}`;
       if (PLANET_TEX_CACHE.has(key)) return PLANET_TEX_CACHE.get(key);
+      if (planetTexMadeAt === state.time) return null; // one per frame: a whole system at once is a visible hitch
+      planetTexMadeAt = state.time;
       const w = 256, h = 128;
       const off = document.createElement('canvas');
       off.width = w; off.height = h;
@@ -3499,6 +3521,7 @@
     //  - Stereo cosmic wind, boiling stellar plasma tuned to spectral class, black-hole moan + beating sub-bass,
     //    quasar jet hiss, "harmony of the spheres" planet tones (Kepler: f ∝ r^-1.5), twinkling crystalline sparkles,
     //    pulsar clicks and a layered warp drive (whoosh, riser, engine, arrival boom)
+    const whenIdle = (job) => (window.requestIdleCallback ? requestIdleCallback(job, { timeout: 1200 }) : setTimeout(job, 120));
     const SpaceAudio = {
       ctx: null,
       master: null,
@@ -3526,12 +3549,8 @@
 
       init(ctxOverride) {
         if (this.ctx) return;
-        let ctx = ctxOverride || null;
-        if (!ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return;
-          try { ctx = new AC(); } catch (e) { return; }
-        }
+        const ctx = ctxOverride || this.openContext();
+        if (!ctx) return;
         this.ctx = ctx;
         this.offline = Boolean(ctxOverride);
 
@@ -3549,16 +3568,16 @@
         // Long, darkening stereo convolution reverb
         this.revIn = ctx.createGain();
         const conv = ctx.createConvolver();
-        conv.buffer = this.makeImpulse(5.5, 2.4);
+        conv.buffer = this.bed('reverb', ctx);
         const revTone = ctx.createBiquadFilter();
         revTone.type = 'lowpass'; revTone.frequency.value = 5200;
         const revOut = ctx.createGain(); revOut.gain.value = 0.62;
         this.revIn.connect(conv); conv.connect(revTone); revTone.connect(revOut); revOut.connect(comp);
         this.revOut = revOut;
 
-        this.pinkBuf = this.makeNoise(4, 'pink');
-        this.pinkBuf2 = this.makeNoise(4.7, 'pink');
-        this.brownBuf = this.makeNoise(5, 'brown');
+        this.pinkBuf = this.bed('pink', ctx);
+        this.pinkBuf2 = this.bed('pink2', ctx);
+        this.brownBuf = this.bed('brown', ctx);
 
         // 1) Harmonic pad
         this.padFilter = ctx.createBiquadFilter();
@@ -3653,6 +3672,24 @@
         }
       },
 
+      openContext() {
+        if (this.spareCtx) return this.spareCtx;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        try { this.spareCtx = AC ? new AC() : null; } catch (e) { this.spareCtx = null; }
+        return this.spareCtx;
+      },
+      // The reverb tail and the noise beds are the slow part of building the instruments; made once, ahead of need if possible
+      bed(name, ctx) {
+        if (!this.beds[name] || this.beds[name].sampleRate !== ctx.sampleRate) {
+          this.beds[name] = name === 'reverb' ? this.makeImpulse(ctx, 5.5, 2.4)
+            : name === 'pink' ? this.makeNoise(ctx, 4, 'pink')
+            : name === 'pink2' ? this.makeNoise(ctx, 4.7, 'pink')
+            : this.makeNoise(ctx, 5, 'brown');
+        }
+        return this.beds[name];
+      },
+      beds: {},
+
       // ---------- graph helpers ----------
       out(send) {
         const g = this.ctx.createGain();
@@ -3684,8 +3721,8 @@
         s.start(this.ctx.currentTime, Math.random() * (buf.duration - (buf.xfade || 0) - 0.1) + (buf.xfade || 0));
         return s;
       },
-      makeNoise(seconds, color) {
-        const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * seconds);
+      makeNoise(ctx, seconds, color) {
+        const sr = ctx.sampleRate, n = Math.floor(sr * seconds);
         const buf = ctx.createBuffer(1, n, sr);
         const d = buf.getChannelData(0);
         let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0, peak = 0;
@@ -3717,8 +3754,8 @@
         buf.xfade = F / sr;
         return buf;
       },
-      makeImpulse(seconds, decay) {
-        const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * seconds);
+      makeImpulse(ctx, seconds, decay) {
+        const sr = ctx.sampleRate, n = Math.floor(sr * seconds);
         const ir = ctx.createBuffer(2, n, sr);
         const pre = Math.floor(sr * 0.025);
         for (let c = 0; c < 2; c++) {
@@ -3787,7 +3824,6 @@
 
       enableDefault() {
         this.enabled = true;
-        this.init();
         const activate = () => {
           if (!this.enabled) return;
           if (!this.ctx) this.init();
@@ -3798,12 +3834,19 @@
           this.regime = null;
           this._cache.clear();
         };
-        if (this.ctx) {
-          activate();
-          if (!this.offline && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
-        }
+        // Nothing can sound before the first gesture, so the instruments are built piece by piece in quiet moments after the
+        // first view; a gesture that comes sooner builds whatever is still missing
+        const steps = [
+          () => this.openContext(),
+          ...['reverb', 'pink', 'pink2', 'brown'].map(name => () => this.spareCtx && this.bed(name, this.spareCtx)),
+          () => { activate(); if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
+        ];
+        const next = () => {
+          if (this.ctx || !this.enabled) return;
+          steps.shift()();
+          if (steps.length) whenIdle(next);
+        };
+        setTimeout(() => whenIdle(next), 2500);
         // Modern browsers pause AudioContext until first gesture: unlock silently on the very first touch/click/key/wheel
         if (!this.offline && typeof window !== 'undefined' && (!this.ctx || this.ctx.state !== 'running')) {
           const evs = ['pointerdown', 'touchstart', 'keydown', 'wheel', 'click'];
@@ -4873,9 +4916,10 @@
 
       // Ray-cast celestial body: a true lit 3D sphere (sampled with seamless 3D noise) — Earth-like worlds,
       // banded gas giants, ice giants, cratered rock, Venus, Mars and stellar photospheres
-      const BODY_FS = PREC + NOISE + `
+      const bodyFS = (type) => PREC + NOISE + `
+        #define uType ${type}.0
         varying vec2 vUv;
-        uniform float uType; uniform vec3 uL; uniform mat3 uBody; uniform float uSeed;
+        uniform vec3 uL; uniform mat3 uBody; uniform float uSeed;
         uniform float uTime; uniform float uMargin; uniform float uPx;
         uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
         uniform float uAtmo; uniform vec3 uAtmoCol; uniform float uNight; uniform float uSpot; uniform float uCells;
@@ -5510,32 +5554,40 @@
         return s; // status is read once in ready(), so the driver can compile all programs in parallel
       }
       const PARALLEL = gl.getExtension('KHR_parallel_shader_compile');
-      // Is the program usable? Without `force` it answers "not yet" instead of stalling on a pending compile
-      function ready(pr, force) {
-        if (!pr) return false;
-        if (pr.ok === undefined) {
-          if (!force && PARALLEL && !gl.getProgramParameter(pr.p, PARALLEL.COMPLETION_STATUS_KHR)) return false;
-          pr.ok = Boolean(gl.getProgramParameter(pr.p, gl.LINK_STATUS));
-          if (!pr.ok) console.warn('[CosmicGL] program failed:', pr.name, gl.getProgramInfoLog(pr.p), gl.getShaderInfoLog(pr.vs), gl.getShaderInfoLog(pr.fs));
-        }
+      const compiled = (pr) => !PARALLEL || gl.getProgramParameter(pr.p, PARALLEL.COMPLETION_STATUS_KHR);
+      // Is the program usable? Compiling is the slowest part of starting up, so a program is built when it is first asked
+      // for, the answer is "not yet" until it is done, and at most one new program is put to use per frame
+      // (its first draw can stall the driver)
+      let frameNo = 0, lastFirstUse = -1;
+      function ready(pr) {
+        if (pr.ok !== undefined) return pr.ok;
+        if (!pr.p) { pr.start(); return false; }
+        if (lastFirstUse === frameNo || !compiled(pr)) return false;
+        lastFirstUse = frameNo;
+        pr.ok = Boolean(gl.getProgramParameter(pr.p, gl.LINK_STATUS));
+        if (!pr.ok) console.warn('[CosmicGL] program failed:', pr.name, gl.getProgramInfoLog(pr.p), gl.getShaderInfoLog(pr.vs), gl.getShaderInfoLog(pr.fs));
         return pr.ok;
       }
       function makeProgram(name, vsSrc, fsSrc, attribs) {
-        const vs = compile(gl.VERTEX_SHADER, vsSrc);
-        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-        const p = gl.createProgram();
-        gl.attachShader(p, vs);
-        gl.attachShader(p, fs);
-        attribs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
-        gl.linkProgram(p);
         const locs = new Map();
-        return {
-          p, vs, fs, name, ok: undefined,
+        const pr = {
+          p: null, vs: null, fs: null, name, ok: undefined,
+          start() {
+            if (pr.p) return;
+            pr.vs = compile(gl.VERTEX_SHADER, vsSrc);
+            pr.fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+            pr.p = gl.createProgram();
+            gl.attachShader(pr.p, pr.vs);
+            gl.attachShader(pr.p, pr.fs);
+            attribs.forEach((a, i) => gl.bindAttribLocation(pr.p, i, a));
+            gl.linkProgram(pr.p);
+          },
           u(name) {
-            if (!locs.has(name)) locs.set(name, gl.getUniformLocation(p, name));
+            if (!locs.has(name)) locs.set(name, gl.getUniformLocation(pr.p, name));
             return locs.get(name);
           }
         };
+        return pr;
       }
 
       const progBake = makeProgram('Bake', QUAD_VS, BAKE_FS, ['aPos']);
@@ -5545,14 +5597,26 @@
       const progBH = makeProgram('BH', QUAD_VS, BH_FS, ['aPos']);
       const progGalTex = makeProgram('GalTex', QUAD_VS, GALTEX_FS, ['aPos']);
       const progNebTex = makeProgram('NebTex', QUAD_VS, NEBTEX_FS, ['aPos']);
-      const progBody = makeProgram('Body', QUAD_VS, BODY_FS, ['aPos']);
+      // Earth-like, gas giant, ice giant, cratered, Venus, Mars, star: one shader each, since a program holding all seven
+      // took six times as long to appear as the one that was needed
+      const progBody = [0, 1, 2, 3, 4, 5, 6].map(type => makeProgram('Body' + type, QUAD_VS, bodyFS(type), ['aPos']));
       const progVol = makeProgram('Vol', VOL_VS, STAR_FS, ['aIdx']);
       const progRealCat = makeProgram('RealCat', REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
       const progOrb = makeProgram('Orb', QUAD_VS, ORB_FS, ['aPos']);
       const progRealStar = makeProgram('RealStar', REALSTAR_VS, STAR_FS, ['aPos', 'aCol', 'aVelM']);
       const progMap = makeProgram('Map', QUAD_VS, MAP_FS, ['aPos']);
       const progBlit = makeProgram('Blit', QUAD_VS, BLIT_FS, ['aPos']);
-      if (![progBake, progSky, progBlit, progStar, progGal].every(pr => ready(pr, true))) return api;
+      // The first view needs the sky and the Sun; the rest is compiled one by one once that is on screen (warmUp)
+      [progSky, progBlit, progGal, progStar, progRealStar, progBody[6], progBake].forEach(pr => pr.start());
+      const warmQueue = [progRealCat, progVol, progBody[1], progBody[0], progMap, progGalTex, progNebTex, progBody[5], progBody[3], progBH, progOrb, progBody[2], progBody[4]];
+      let warming = null, warmAt = 0;
+      function warmUp(t) {
+        if (t < warmAt || (warming && !compiled(warming))) return;
+        warming = warmQueue.shift() || null;
+        if (warming) warming.start();
+        warmAt = t + 0.25;
+      }
+      api.warmingUp = () => warmQueue.length > 0;
 
       // Multi-Wavelength Real All-Sky Telescope Survey Texture (TEXTURE1, CDS HiPS2FITS CAR ICRS)
       const surveyTex = gl.createTexture();
@@ -5626,14 +5690,15 @@
       let realGalacticStars = 0; // leading rows of the galactic buffer that are plain catalogue stars
       const realStarBuf = gl.createBuffer();
       let realStarCount = 0;
+      api.realSkyPending = false; // the star catalogue is on its way
       api.uploadStarSky = function (arr, count) {
-        if (!ready(progRealStar, true) || !count) return;
+        if (!count) return;
         gl.bindBuffer(gl.ARRAY_BUFFER, realStarBuf);
         gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
         realStarCount = count;
       };
       // Drives landmark sprites: with the real sky on, bright stars need no extra marker
-      api.hasRealSky = () => realStarCount > 0;
+      api.hasRealSky = () => realStarCount > 0 || api.realSkyPending;
       api.uploadRealCatalog = function (galArr, galCount, extArr, extCount, starRows, satellites) {
         realGalacticStars = starRows || 0;
         realSatellites = satellites || [];
@@ -5705,25 +5770,34 @@
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      const fbo = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.useProgram(progBake.p);
-      const lmc = CATALOG_MAP.get('lmc'), smc = CATALOG_MAP.get('smc'), m31 = CATALOG_MAP.get('m31');
-      gl.uniform3fv(progBake.u('uLMC'), lmc ? toGalactic(lmc) : [0, 0, -1]);
-      gl.uniform3fv(progBake.u('uSMC'), smc ? toGalactic(smc) : [0, 0, -1]);
-      gl.uniform3fv(progBake.u('uM31'), m31 ? toGalactic(m31) : [0, 0, 1]);
-      gl.uniform1f(progBake.u('uSize'), CUBE);
-      gl.viewport(0, 0, CUBE, CUBE);
-      gl.disable(gl.BLEND);
-      let bakeOk = true;
-      for (let f = 0; f < 6; f++) {
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, skyTex, 0);
-        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { bakeOk = false; break; }
-        gl.uniform1f(progBake.u('uFace'), f);
+      // One tile per frame, so the picture keeps moving; the finished panorama then fades in
+      const bakeFbo = gl.createFramebuffer();
+      const BAKE_SPLIT = CUBE > 512 ? 2 : 1, BAKE_TILES = 6 * BAKE_SPLIT * BAKE_SPLIT;
+      let bakeTile = 0;
+      function bakeSky() {
+        if (bakeTile >= BAKE_TILES || !ready(progBake)) return;
+        const u = (n) => progBake.u(n);
+        gl.useProgram(progBake.p);
+        if (bakeTile === 0) {
+          const lmc = CATALOG_MAP.get('lmc'), smc = CATALOG_MAP.get('smc'), m31 = CATALOG_MAP.get('m31');
+          gl.uniform3fv(u('uLMC'), lmc ? toGalactic(lmc) : [0, 0, -1]);
+          gl.uniform3fv(u('uSMC'), smc ? toGalactic(smc) : [0, 0, -1]);
+          gl.uniform3fv(u('uM31'), m31 ? toGalactic(m31) : [0, 0, 1]);
+          gl.uniform1f(u('uSize'), CUBE);
+        }
+        const face = Math.floor(bakeTile / (BAKE_SPLIT * BAKE_SPLIT)), k = bakeTile % (BAKE_SPLIT * BAKE_SPLIT), side = CUBE / BAKE_SPLIT;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, skyTex, 0);
+        gl.uniform1f(u('uFace'), face);
+        gl.viewport(0, 0, CUBE, CUBE);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor((k % BAKE_SPLIT) * side, Math.floor(k / BAKE_SPLIT) * side, side, side);
+        gl.disable(gl.BLEND);
         drawQuad();
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        bakeTile++;
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (!bakeOk) return api;
 
       // ---------------------------------------------------------------------
       // Star catalogue (apparent-magnitude distribution N(<V) ∝ 10^0.45V, disk-concentrated)
@@ -5805,7 +5879,12 @@
       };
       let localView = localFrameView({ x: 0, y: 0, z: 0 }, { fx: 0, fy: 0, fz: 1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0 }, 0);
       let hostCache = { frame: -1, host: null, rel: 9 };
-      let frameNo = 0;
+      // 0 → 1 over `sec` seconds from the first frame in which a layer can be drawn, so nothing pops into the first view
+      const shownSince = new Map();
+      function fadeIn(layer, sec) {
+        if (!shownSince.has(layer)) shownSince.set(layer, sky.time);
+        return smooth(0, sec, sky.time - shownSince.get(layer));
+      }
       let texBudget = 0;
 
       function findHost(look) {
@@ -5898,8 +5977,16 @@
         localView = localFrameView(o.look, o.basis, state.simYears);
         const camFromSun = Math.hypot(localView.look.x - localView.basis.fx * o.camDist, localView.look.y - localView.basis.fy * o.camDist, localView.look.z - localView.basis.fz * o.camDist);
         sky.epochAmt = 1 - smooth(7.7, 8.7, Math.log10(Math.abs(state.simYears) + 1)); // today's stars do not last forever
-        sky.realSky = realStarCount > 0 && progRealStar.ok ? (1 - smooth(60, 600, camFromSun)) * sky.epochAmt : 0;
+        sky.realSky = api.hasRealSky() && progRealStar.ok !== false ? (1 - smooth(60, 600, camFromSun)) * sky.epochAmt : 0;
         sky.web = (1 - presence) * smooth(6.2, 8.8, o.logScale) * warpDim;
+
+        if ([progSky, progBlit, progBake, progGal, progStar].some(pr => pr.ok === false)) { api.ok = false; return null; } // unusable driver: the 2D sky takes over
+        if (!ready(progSky) || !ready(progBlit)) return null;
+        bakeSky();
+        const panorama = bakeTile < BAKE_TILES ? 0 : fadeIn('panorama', 1.6);
+        sky.band *= panorama;
+        sky.web *= panorama;
+        if (panorama === 1 && o.warp < 0.01) warmUp(o.time);
 
         // The diffuse sky only holds as much detail as its cubemap, so it is shaded at that density and scaled up
         const cubeDensity = (CUBE / 90) / (o.focal * px / 57.3);
@@ -5945,7 +6032,7 @@
         // Soften procedural background points when viewing a real telescope all-sky survey
         const procDim = 1.0 - surveyAmt * 0.72;
 
-        if (sky.deepAmt * procDim > 0.01) {
+        if (sky.deepAmt * procDim > 0.01 && ready(progGal)) {
           gl.useProgram(progGal.p);
           gl.uniform3f(progGal.u('uF'), b.fx, b.fy, b.fz);
           gl.uniform3f(progGal.u('uR'), b.rx, b.ry, b.rz);
@@ -5954,7 +6041,7 @@
           gl.uniform2f(progGal.u('uView'), o.W, o.H);
           gl.uniform1f(progGal.u('uFocal'), o.focal);
           gl.uniform1f(progGal.u('uPx'), px);
-          gl.uniform1f(progGal.u('uAmt'), sky.deepAmt * procDim);
+          gl.uniform1f(progGal.u('uAmt'), sky.deepAmt * procDim * fadeIn('deep', 1.2));
           gl.bindBuffer(gl.ARRAY_BUFFER, galBuf);
           gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
           gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
@@ -5962,7 +6049,7 @@
           gl.drawArrays(gl.POINTS, 0, GAL_COUNT);
         }
 
-        if (sky.starAmt * procDim > 0.01) {
+        if (sky.starAmt * procDim > 0.01 && ready(progStar)) {
           gl.useProgram(progStar.p);
           gl.uniform3f(progStar.u('uF'), b.fx, b.fy, b.fz);
           gl.uniform3f(progStar.u('uR'), b.rx, b.ry, b.rz);
@@ -5975,7 +6062,7 @@
           gl.uniform1f(progStar.u('uFocal'), o.focal);
           gl.uniform1f(progStar.u('uPx'), px);
           gl.uniform1f(progStar.u('uTime'), o.time);
-          gl.uniform1f(progStar.u('uAmt'), sky.starAmt * procDim);
+          gl.uniform1f(progStar.u('uAmt'), sky.starAmt * procDim * fadeIn('stars', 0.8));
           gl.uniform1f(progStar.u('uRealSky'), sky.realSky);
           gl.uniform1f(progStar.u('uMaxPt'), Math.min(POINT_MAX, 128));
           gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
@@ -5988,7 +6075,7 @@
 
         // 2A) The real night sky, seen from wherever the camera is
         const realStarAmt = sky.starAmt * procDim * sky.epochAmt * (1 - smooth(3.0, 4.2, o.logScale));
-        if (realStarCount > 0 && realStarAmt > 0.01) {
+        if (realStarCount > 0 && realStarAmt > 0.01 && ready(progRealStar)) {
           const lb = localView.basis, lk = localView.look;
           gl.useProgram(progRealStar.p);
           const u = (n) => progRealStar.u(n);
@@ -6001,7 +6088,7 @@
           gl.uniform2f(u('uView'), o.W, o.H);
           gl.uniform1f(u('uFocal'), o.focal);
           gl.uniform1f(u('uPx'), px);
-          gl.uniform1f(u('uAmt'), realStarAmt);
+          gl.uniform1f(u('uAmt'), realStarAmt * fadeIn('realStars', 0.9));
           gl.uniform1f(u('uMaxPt'), Math.min(POINT_MAX, 128));
           gl.bindBuffer(gl.ARRAY_BUFFER, realStarBuf);
           gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0);
@@ -6294,7 +6381,9 @@
 
       // Render a lit sphere into the GL canvas; returns the sub-rectangle to composite (half = sprite half-size in CSS px)
       api.renderBody = function (o, half) {
-        if (!ready(progBody) || !sky.basis) return null;
+        if (!sky.basis) return null;
+        const mapped = Boolean(o.map) && bindMaps(o.map), prog = progBody[o.type];
+        if (!mapped && !ready(prog)) return null;
         const maxRes = SOFTWARE_GL ? 256 : (o.ring ? (LOW_END ? 512 : 960) : (api.quality >= 2 ? (LOW_END ? 512 : 768) : 384));
         const S = Math.max(32, Math.min(maxRes, Math.round(half * 2 * sky.px), glCanvas.width, glCanvas.height));
         const margin = o.margin || 1;
@@ -6306,7 +6395,7 @@
         gl.disable(gl.SCISSOR_TEST);
         gl.viewport(0, 0, S, S);
         gl.disable(gl.BLEND);
-        if (o.map && bindMaps(o.map)) {
+        if (mapped) {
           const u = (n) => progMap.u(n);
           gl.uniform3fv(u('uL'), o.light);
           gl.uniformMatrix3fv(u('uBody'), false, o.body);
@@ -6319,9 +6408,8 @@
           drawQuad();
           return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
         }
-        gl.useProgram(progBody.p);
-        const u = (n) => progBody.u(n);
-        gl.uniform1f(u('uType'), o.type);
+        gl.useProgram(prog.p);
+        const u = (n) => prog.u(n);
         gl.uniform3fv(u('uL'), o.light);
         gl.uniformMatrix3fv(u('uBody'), false, o.body || [1, 0, 0, 0, 1, 0, 0, 0, 1]);
         gl.uniform1f(u('uSeed'), o.seed || 0);
@@ -7071,7 +7159,8 @@
     const GPU_SCALE_STEPS = [1, 0.7, 0.5]; // glowing gas and star fields tolerate far fewer pixels
     function adaptQuality(ms) {
       if (PINNED_QUALITY || !(ms > 0 && ms < 900) || document.hidden) return;
-      if (state.time < 4 || state.warp.active) return; // still compiling shaders and building the sky
+      if (state.time < 4 || state.warp.active) return; // still building the sky …
+      if (state.time < 15 && CosmicGL.ok && state.gpuFx && CosmicGL.warmingUp()) return; // … or compiling shaders
       state.perfEma += (Math.min(ms, 250) - state.perfEma) * (1 - Math.exp(-ms / 400));
       if (state.perfEma <= 31) { state.perfSlowMs = Math.max(0, state.perfSlowMs - ms * 2); return; }
       state.perfSlowMs += ms;
@@ -7257,12 +7346,15 @@
       //     GPU path: per-pixel procedural galactic panorama (dust rifts, HII regions, Magellanic Clouds),
       //     30k magnitude-true PSF stars & 2k Hubble-deep-field galaxies, oriented to whichever galaxy surrounds you.
       const gpuSky = CosmicGL.ok && state.gpuFx;
-      if (gpuSky) {
-        const glc = CosmicGL.renderSky({
-          W, H, dpr: state.dpr, basis, cx, cy, focal, camDist, warp: warpIntensity, time: state.time, logScale: state.logScale,
-          look: { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z }
-        });
+      const glc = gpuSky ? CosmicGL.renderSky({
+        W, H, dpr: state.dpr, basis, cx, cy, focal, camDist, warp: warpIntensity, time: state.time, logScale: state.logScale,
+        look: { x: state.anchor.x + state.freeOffset.x, y: state.anchor.y + state.freeOffset.y, z: state.anchor.z + state.freeOffset.z }
+      }) : null;
+      if (glc) {
         ctx.drawImage(glc, 0, 0, W, H);
+      } else if (gpuSky) { // its shaders are still compiling
+        ctx.fillStyle = '#030408';
+        ctx.fillRect(0, 0, W, H);
       } else {
         const bgGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.85);
         bgGrad.addColorStop(0, '#070c17');
@@ -8639,8 +8731,6 @@
       const col = star.color || '#ffe8b6';
       const [cr, cg, cb] = hexToRgb(col);
       const isBlue = cb > cr + 12;
-      const tex = getStarTexture(star);
-      const chromo = getChromosphereTexture(col);
       const coronaTex = getStarCoronaTexture(star);
       const isSupergiant = ['betelgeuse', 'vy-cma', 'uy-scuti', 'stephenson2-18', 'antares'].includes(star.id);
       const isPulsar = star.id === 'psr-b1919-21' || star.id === 'm1';
@@ -8766,7 +8856,8 @@
 
       // 3) Dual-Layer Counter-Drifting Boiling 3D Photosphere (GPU CosmicGL ray-cast + feathered 2D fallback, NO hard sticker outline!)
       let photoDone = false;
-      if (CosmicGL.ok && state.gpuFx && r >= 10) {
+      const gpuStar = CosmicGL.ok && state.gpuFx && r >= 10;
+      if (gpuStar) {
         const cells = isSupergiant ? 3.2 : isHypergiant ? 14 : 42;
         const img = CosmicGL.renderBodyCached('star:' + star.id, { type: 6, light: [0, 0, 1], body: bodyMatrix((star.id === 'sol' && solarBodyAxes('태양', state.simYears)) || genericBodyAxes('star-' + star.id, 0.2, 1.1), getCameraBasis(state.yaw, state.pitch)), seed: (hashString(star.id) % 97) * 0.31, c1: [cr / 255, cg / 255, cb / 255], cells, margin: 1 }, r);
         if (img) {
@@ -8780,19 +8871,25 @@
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.clip();
 
-        const spinShift = ((t * 0.024) % 1) * (r * 4);
-        ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
-        ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
+        if (gpuStar) { // its shader is still compiling: a plain limb-darkened disc stands in for a moment
+          ctx.fillStyle = col;
+          ctx.fillRect(-r, -r, r * 2, r * 2);
+        } else {
+          const tex = getStarTexture(star), chromo = getChromosphereTexture(col);
+          const spinShift = ((t * 0.024) % 1) * (r * 4);
+          ctx.drawImage(tex, -r - spinShift, -r, r * 4, r * 2);
+          ctx.drawImage(tex, -r - spinShift + r * 4, -r, r * 4, r * 2);
 
-        // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.40;
-        const counterShift = (((-t * 0.017) % 1) + 1) % 1 * (r * 4);
-        const yWave = Math.sin(t * 0.30) * r * 0.055;
-        ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
-        ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
-        ctx.restore();
+          // Counter-drifting turbulent chromosphere plasma (creates live boiling 3D convection!)
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.40;
+          const counterShift = (((-t * 0.017) % 1) + 1) % 1 * (r * 4);
+          const yWave = Math.sin(t * 0.30) * r * 0.055;
+          ctx.drawImage(chromo, -r - counterShift, -r + yWave, r * 4, r * 2);
+          ctx.drawImage(chromo, -r - counterShift + r * 4, -r + yWave, r * 4, r * 2);
+          ctx.restore();
+        }
 
         // Physically Accurate Spherical Limb Darkening (white-hot center -> saturated fire -> rich deep thermal limb)
         const limbR = Math.round(cr * 0.38);
@@ -9838,8 +9935,8 @@
 
           const spinRate = pl.name === '목성' || pl.name === '토성' ? 0.085 : 0.032;
           const spinPx = (((state.time * spinRate + i * 0.23) % 1) * (pr * 4));
-          if (pr >= 3.2) {
-            const pTex = getPlanetTexture(star.id, pl);
+          const pTex = pr >= 3.2 ? getPlanetTexture(star.id, pl) : null;
+          if (pTex) {
             ctx.drawImage(pTex, pp.x - pr - spinPx, pp.y - pr, pr * 4, pr * 2);
             ctx.drawImage(pTex, pp.x - pr - spinPx + pr * 4, pp.y - pr, pr * 4, pr * 2);
           } else {
@@ -10637,14 +10734,33 @@
       return ({ O: '#96c2ff', B: '#b8d6ff', A: '#e4eeff', F: '#fff6e4', G: '#ffe8b6', K: '#ffc285', M: '#ff8a54', D: '#d8ecff' })[ch] || '#ffe8b6';
     }
 
+    // Catalogue files keep each column together (scripts/columns.mjs): text joined by line breaks, decimals as scaled
+    // integers, nested tables as a row count per entry with "~" standing for that entry's name
+    function unpackColumn(c, owners) {
+      if (typeof c === 'string') return c.split('\n');
+      if (Array.isArray(c)) return c;
+      if (c.v) { const k = 10 ** c.e; return c.v.map(x => x === null ? null : x / k); }
+      const rows = unpackRows(c.cols);
+      let at = 0;
+      return c.n.map((n, i) => rows.slice(at, at += n).map(r => { r[0] = r[0].replace('~', () => owners[i]); return r; }));
+    }
+    function unpackRows(cols) {
+      const plain = [];
+      for (const c of cols) plain.push(unpackColumn(c, plain[0]));
+      return plain[0].map((_, i) => plain.map(c => c[i]));
+    }
+
     const RealUniverseDB = {
       loaded: false,
       loading: false,
+      failed: false,
       exoHosts: [],    // [host, raDeg, decDeg, distLy, sp, teff, radSol, massSol, planets[]]
       ngcItems: [],    // [id, label, type, raDeg, decDeg, distLy, mag, majArcmin, morph]
       exoticItems: [], // [id, kind, raDeg, decDeg, distLy, sp]
       starItems: [],   // [id, raDeg, decDeg, distLy, magV, sp, pmra, pmdec]
       gal3dItems: [],  // [id, raDeg, decDeg, distMly, isQso]
+      nightSky: null,  // columns of the stars with a magnitude, brightest first (the same order as starItems)
+      skyMags: [],
       galPickPos: null,
       galPickRefs: [],
       extPickPos: null,
@@ -10658,161 +10774,181 @@
         if (this.loaded || this.loading) return;
         if (typeof location !== 'undefined' && location.protocol === 'file:') return;
         this.loading = true;
+        const get = (name, priority) => fetch(`/data/${name}.cols.json`, { priority }).then(r => r.ok ? r.json() : null).catch(() => null);
+        // Hand the thread back whenever the last steps have used up their share of a frame, so the picture keeps moving.
+        // Where frames are slow anyway the share is larger, or the archives would take forever
+        let since = performance.now(), share = 10;
+        const pause = () => performance.now() - since > share && new Promise(done => {
+          const asked = performance.now();
+          setTimeout(() => { since = performance.now(); share = Math.max(10, Math.min(60, (since - asked) * 0.35)); done(); });
+        });
         try {
-          const urls = ['/data/exoplanets.json', '/data/openngc.json', '/data/exotic.json', '/data/bright-stars.json', '/data/galaxies-3d.json'];
-          const results = await Promise.allSettled(urls.map(u => fetch(u).then(r => r.ok ? r.json() : null)));
-          const [exo, ngc, exotic, stars, gal3d] = results.map(r => r.status === 'fulfilled' ? r.value : null);
-          if (exo && Array.isArray(exo.items)) {
-            this.exoHosts = exo.items;
-            this.planetCount = exo.planetCount || 0;
+          // The night sky first: one file, already under way since <head>, holds everything the first view needs
+          CosmicGL.realSkyPending = true;
+          const sky = await window.skyFile || await get('stars-sky', 'high');
+          window.skyFile = null;
+          if (sky) this.buildNightSky(sky);
+          CosmicGL.realSkyPending = false;
+
+          // Then the archives behind the map, the search and the lists
+          const [rest, ngc, exotic, exo, gal3d] = ['stars-rest', 'openngc', 'exotic', 'exoplanets', 'galaxies-3d'].map(f => get(f, 'low'));
+          const names = await rest;
+          if (sky && names) this.starItems = this.joinStars(names);
+          await pause();
+          const n = await ngc;
+          if (n) this.ngcItems = unpackRows(n.cols);
+          await pause();
+          const x = await exotic;
+          if (x) this.exoticItems = unpackRows(x.cols);
+          await pause();
+          const e = await exo;
+          if (e) {
+            this.exoHosts = unpackRows(e.cols);
+            this.planetCount = e.planetCount || 0;
           }
-          if (ngc && Array.isArray(ngc.items)) this.ngcItems = ngc.items;
-          if (exotic && Array.isArray(exotic.items)) this.exoticItems = exotic.items;
-          if (stars && Array.isArray(stars.items)) this.starItems = stars.items;
-          if (gal3d && Array.isArray(gal3d.items)) this.gal3dItems = gal3d.items;
+          await pause();
+          const g = await gal3d;
+          if (g) this.gal3dItems = unpackRows(g.cols);
+          await pause();
           this.totalCount = this.exoHosts.length + this.ngcItems.length + this.exoticItems.length + this.starItems.length + this.gal3dItems.length;
-          this.loaded = this.totalCount > 0;
-          if (this.loaded) {
-            this.buildGPUBuffers();
+          if (this.totalCount > 0) {
+            await this.buildMaps(pause);
+            this.loaded = true;
             const badge = document.getElementById('real3d-state-badge');
             if (badge) badge.textContent = `${state.showReal3D ? 'ON' : 'OFF'} · ${(this.totalCount / 10000).toFixed(1)}만`;
-            renderCatalogList();
           }
-        } catch (_) {}
+        } catch (err) { console.warn('[catalogues]', err); }
+        CosmicGL.realSkyPending = false;
         this.loading = false;
+        this.failed = !this.loaded;
+        renderCatalogList();
       },
 
-      buildGPUBuffers() {
-        // Pack Galactic real objects (ly units) and Extragalactic real galaxies/quasars (Mly units) into GPU VBOs + pick indices!
-        const galN = this.starItems.length + this.exoHosts.length + this.exoticItems.length + 3000;
-        const galArr = new Float32Array(galN * 8);
-        const galPick = new Float32Array(galN * 3);
-        const galRefs = [];
-        let gi = 0;
-
-        const pushGal = (raDeg, decDeg, distLy, hexCol, sz, kind, db, row, at) => {
-          if (gi >= galN || !Number.isFinite(raDeg) || !Number.isFinite(decDeg) || !Number.isFinite(distLy)) return;
-          const p = at || radecToXYZ(raDeg / 15, decDeg, distLy);
-          const [r, g, b] = hexToRgb(hexCol);
-          const o = gi * 8;
-          galArr[o] = p.x; galArr[o + 1] = p.y; galArr[o + 2] = p.z;
-          galArr[o + 3] = r / 255; galArr[o + 4] = g / 255; galArr[o + 5] = b / 255;
-          galArr[o + 6] = sz; galArr[o + 7] = kind;
-          const po = gi * 3;
-          galPick[po] = p.x; galPick[po + 1] = p.y; galPick[po + 2] = p.z;
-          galRefs.push({ db, row });
-          gi++;
-        };
-
-        // Catalogue rows that are one of the curated stars share its exact position, so markers never double up
-        const curatedStars = CATALOG.filter(o => o.cat === 'star' && o.dist > 0 && o.dist < 1e5 && !o.parentGalaxy)
-          .map(o => ({ o, ux: o.x / o.dist, uy: o.y / o.dist, uz: o.z / o.dist }));
+      // Place and motion of a catalogue star. Rows that are one of the curated stars share its exact position, so markers never double up
+      placeStar(raDeg, decDeg, dist, mag, pmRA, pmDec) {
+        if (!this.curatedStars) {
+          this.curatedStars = CATALOG.filter(o => o.cat === 'star' && o.dist > 0 && o.dist < 1e5 && !o.parentGalaxy)
+            .map(o => ({ o, ux: o.x / o.dist, uy: o.y / o.dist, uz: o.z / o.dist }));
+        }
         const COS_MATCH = Math.cos(0.12 * DEG);
-        const skyArr = new Float32Array(this.starItems.length * 10);
-        const skySeen = new Map();
-        let si = 0;
-        this.starPos = new Map();
-        for (let i = 0; i < this.starItems.length; i++) {
-          const s = this.starItems[i];
-          const dist = s[3] || 150;
-          let p = radecToXYZ(s[1] / 15, s[2], dist);
-          let vel = null;
-          for (let k = 0; k < curatedStars.length; k++) {
-            const c = curatedStars[k];
-            const lax = s[4] !== null && s[4] < 3 ? 1.8 : 1; // parallaxes of distant supergiants (Deneb) disagree by a factor of two
-            if ((p.x * c.ux + p.y * c.uy + p.z * c.uz) / dist < COS_MATCH || dist > c.o.dist * 1.8 * lax || dist < c.o.dist * 0.55 / lax) continue;
-            if (!REAL_KINEMATICS[c.o.id] && Number.isFinite(s[6]) && Number.isFinite(s[7])) {
-              REAL_KINEMATICS[c.o.id] = { pmRA: s[6], pmDec: s[7], rv: 0 };
-              STELLAR_VEL_CACHE.delete(c.o.id);
-            }
-            p = { x: c.o.x, y: c.o.y, z: c.o.z };
-            vel = getStellarPeculiarVel(c.o);
-            break;
+        const p = radecToXYZ(raDeg / 15, decDeg, dist);
+        const lax = mag !== null && mag < 3 ? 1.8 : 1; // parallaxes of distant supergiants (Deneb) disagree by a factor of two
+        for (const c of this.curatedStars) {
+          if ((p.x * c.ux + p.y * c.uy + p.z * c.uz) / dist < COS_MATCH || dist > c.o.dist * 1.8 * lax || dist < c.o.dist * 0.55 / lax) continue;
+          if (!REAL_KINEMATICS[c.o.id] && Number.isFinite(pmRA) && Number.isFinite(pmDec)) {
+            REAL_KINEMATICS[c.o.id] = { pmRA, pmDec, rv: 0 };
+            STELLAR_VEL_CACHE.delete(c.o.id);
           }
-          const sz = s[4] !== null ? Math.max(1.8, Math.min(7.5, 6.2 - s[4] * 0.55)) : 2.3;
-          pushGal(s[1], s[2], dist, specColorFromText(s[5], null), sz, 0, 'star', s, p);
-          if (!vel) vel = spaceVelocity(s[1] / 15, s[2], dist, s[6] || 0, s[7] || 0, 0);
-          this.starPos.set(s[0], { p, vel });
-          if (s[4] === null) continue;
+          return { p: { x: c.o.x, y: c.o.y, z: c.o.z }, vel: getStellarPeculiarVel(c.o) };
+        }
+        return { p, vel: spaceVelocity(raDeg / 15, decDeg, dist, pmRA || 0, pmDec || 0, 0) };
+      },
+
+      // Every star with a measured magnitude, as the GPU draws it: place, colour, motion (ly per Myr), absolute magnitude
+      buildNightSky(file) {
+        const [ra, dec, ly, pmRA, pmDec] = file.cols.map(c => unpackColumn(c)), mag = unpackColumn(file.magV);
+        const names = file.id.split('\n'), named = new Map(), seen = new Map(), tint = new Map();
+        const n = mag.length, arr = new Float32Array(n * 10), xyz = new Float32Array(n * 3);
+        let lit = 0;
+        for (let i = 0; i < n; i++) {
+          const { p, vel } = this.placeStar(ra[i], dec[i], ly[i] || 150, mag[i], pmRA[i], pmDec[i]);
+          xyz[i * 3] = p.x; xyz[i * 3 + 1] = p.y; xyz[i * 3 + 2] = p.z;
+          if (i < names.length) named.set(names[i], { p, vel });
           // Components of a double already counted in the brighter entry's magnitude
-          const cell = `${Math.round(s[1] * Math.cos(s[2] * DEG) * 60)}:${Math.round(s[2] * 60)}`;
-          if (skySeen.has(cell) && skySeen.get(cell) <= s[4]) continue;
-          skySeen.set(cell, s[4]);
-          const [cr, cg, cb] = hexToRgb(specColorFromText(s[5], null));
-          const o = si++ * 10;
-          const dl = Math.hypot(p.x, p.y, p.z);
-          skyArr[o] = p.x; skyArr[o + 1] = p.y; skyArr[o + 2] = p.z;
-          skyArr[o + 3] = cr / 255; skyArr[o + 4] = cg / 255; skyArr[o + 5] = cb / 255;
-          skyArr[o + 6] = vel.vx * 1e6; skyArr[o + 7] = vel.vy * 1e6; skyArr[o + 8] = vel.vz * 1e6;
-          skyArr[o + 9] = s[4] - 5 * Math.log10(dl / 32.6156);
+          const cell = `${Math.round(ra[i] * Math.cos(dec[i] * DEG) * 60)}:${Math.round(dec[i] * 60)}`;
+          if (seen.has(cell) && seen.get(cell) <= mag[i]) continue;
+          seen.set(cell, mag[i]);
+          const cls = file.cls[i];
+          if (!tint.has(cls)) tint.set(cls, hexToRgb(specColorFromText(cls, null)).map(v => v / 255));
+          const o = lit++ * 10;
+          arr[o] = p.x; arr[o + 1] = p.y; arr[o + 2] = p.z;
+          arr.set(tint.get(cls), o + 3);
+          arr[o + 6] = vel.vx * 1e6; arr[o + 7] = vel.vy * 1e6; arr[o + 8] = vel.vz * 1e6;
+          arr[o + 9] = mag[i] - 5 * Math.log10(Math.hypot(p.x, p.y, p.z) / 32.6156);
         }
-        const starRows = gi;
-        if (CosmicGL.ok && CosmicGL.uploadStarSky) CosmicGL.uploadStarSky(skyArr.subarray(0, si * 10), si);
-        this.skyMags = this.starItems.map(s => s[4]);
-        buildConstellationFigures(this.starPos);
-        for (let i = 0; i < this.exoHosts.length; i++) {
-          const h = this.exoHosts[i];
-          pushGal(h[1], h[2], h[3] || 320, specColorFromText(h[4], h[5]), 3.8 + Math.min(2.5, h[8].length * 0.45), 1, 'exo', h);
-        }
-        for (let i = 0; i < this.exoticItems.length; i++) {
-          const x = this.exoticItems[i];
-          pushGal(x[2], x[3], x[4] || 8500, x[1] === 'BH' ? '#ffae66' : '#8ee8ff', x[1] === 'BH' ? 4.2 : 3.0, 3, 'exotic', x);
-        }
+        if (CosmicGL.ok && CosmicGL.uploadStarSky) CosmicGL.uploadStarSky(arr.subarray(0, lit * 10), lit);
+        buildConstellationFigures(named);
+        this.skyMags = mag;
+        this.nightSky = { ra, dec, ly, pmRA, pmDec, mag, names, xyz };
+      },
 
+      // Catalogue rows [id, ra, dec, distLy, magV, sp, pmra, pmdec] from the night-sky columns and the rest file
+      joinStars(rest) {
+        const s = this.nightSky, more = unpackRows(rest.cols), names = s.names.concat(rest.id.split('\n')), sp = rest.sp.split('\n');
+        return s.mag.map((m, i) => [names[i], s.ra[i], s.dec[i], s.ly[i], m, sp[i], s.pmRA[i], s.pmDec[i]])
+          .concat(more.map(([ra, dec, ly, pmRA, pmDec], k) => { const i = s.mag.length + k; return [names[i], ra, dec, ly, null, sp[i], pmRA, pmDec]; }));
+      },
+
+      async buildMaps(pause) {
+        // Pack Galactic real objects (ly units) and Extragalactic real galaxies/quasars (Mly units) into GPU VBOs + pick indices!
+        const galN = this.starItems.length + this.exoHosts.length + this.exoticItems.length + this.ngcItems.length;
         const extN = this.ngcItems.length + this.gal3dItems.length;
-        const extArr = new Float32Array(extN * 8);
-        const extPick = new Float32Array(extN * 3);
-        const extRefs = [];
-        let ei = 0;
-
-        const pushExt = (raDeg, decDeg, distMly, hexCol, sz, kind, db, row) => {
-          if (ei >= extN || !Number.isFinite(raDeg) || !Number.isFinite(decDeg) || !Number.isFinite(distMly)) return;
-          const p = radecToXYZ(raDeg / 15, decDeg, distMly); // units = Mly!
-          const [r, g, b] = hexToRgb(hexCol);
-          const o = ei * 8;
-          extArr[o] = p.x; extArr[o + 1] = p.y; extArr[o + 2] = p.z;
-          extArr[o + 3] = r / 255; extArr[o + 4] = g / 255; extArr[o + 5] = b / 255;
-          extArr[o + 6] = sz; extArr[o + 7] = kind;
-          const po = ei * 3;
-          extPick[po] = p.x; extPick[po + 1] = p.y; extPick[po + 2] = p.z;
-          extRefs.push({ db, row });
-          ei++;
+        const tint = new Map();
+        const layer = (capacity) => {
+          const arr = new Float32Array(capacity * 8), pick = new Float32Array(capacity * 3), refs = [];
+          const push = (p, hexCol, sz, kind, db, row) => {
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
+            if (!tint.has(hexCol)) tint.set(hexCol, hexToRgb(hexCol).map(v => v / 255));
+            const i = refs.length, o = i * 8;
+            arr[o] = p.x; arr[o + 1] = p.y; arr[o + 2] = p.z;
+            arr.set(tint.get(hexCol), o + 3);
+            arr[o + 6] = sz; arr[o + 7] = kind;
+            pick[i * 3] = p.x; pick[i * 3 + 1] = p.y; pick[i * 3 + 2] = p.z;
+            refs.push({ db, row });
+          };
+          return { arr, pick, refs, push };
         };
+        const gal = layer(galN), ext = layer(extN);
 
-        for (let i = 0; i < this.ngcItems.length; i++) {
-          const n = this.ngcItems[i];
-          const isGal = ['G', 'GPair', 'GTrpl', 'GGroup'].includes(n[2]);
-          if (isGal) {
+        const placed = this.nightSky ? this.nightSky.xyz : [];
+        this.starItems.forEach((s, i) => {
+          const o = i * 3;
+          const p = o < placed.length ? { x: placed[o], y: placed[o + 1], z: placed[o + 2] } : this.placeStar(s[1], s[2], s[3] || 150, s[4], s[6], s[7]).p;
+          gal.push(p, specColorFromText(s[5], null), s[4] !== null ? Math.max(1.8, Math.min(7.5, 6.2 - s[4] * 0.55)) : 2.3, 0, 'star', s);
+        });
+        const starRows = gal.refs.length;
+        await pause();
+        for (const h of this.exoHosts) {
+          gal.push(radecToXYZ(h[1] / 15, h[2], h[3] || 320), specColorFromText(h[4], h[5]), 3.8 + Math.min(2.5, h[8].length * 0.45), 1, 'exo', h);
+        }
+        for (const x of this.exoticItems) {
+          gal.push(radecToXYZ(x[2] / 15, x[3], x[4] || 8500), x[1] === 'BH' ? '#ffae66' : '#8ee8ff', x[1] === 'BH' ? 4.2 : 3.0, 3, 'exotic', x);
+        }
+        await pause();
+        for (const n of this.ngcItems) {
+          if (['G', 'GPair', 'GTrpl', 'GGroup'].includes(n[2])) {
             const sz = n[6] !== null ? Math.max(2.6, Math.min(8.5, 9.5 - n[6] * 0.42)) : 3.2;
             const col = /^E/i.test(n[8] || '') ? '#ffd8a8' : '#a8c8ff';
-            pushExt(n[3], n[4], (n[5] || 4e7) / 1e6, col, sz, 2, 'ngc', n);
+            ext.push(radecToXYZ(n[3] / 15, n[4], (n[5] || 4e7) / 1e6), col, sz, 2, 'ngc', n); // units = Mly!
           } else {
             const col = n[2] === 'PN' ? '#8de4ff' : (n[2] === 'GCl' || n[2] === 'OCl' ? '#ffe6b8' : '#ff92b4');
-            pushGal(n[3], n[4], n[5] || 4000, col, 4.4, 3, 'ngc', n);
+            gal.push(radecToXYZ(n[3] / 15, n[4], n[5] || 4000), col, 4.4, 3, 'ngc', n);
           }
         }
-        for (let i = 0; i < this.gal3dItems.length; i++) {
-          const g = this.gal3dItems[i];
+        await pause();
+        for (const g of this.gal3dItems) {
           const isQso = g[4] === 1;
           const distMly = g[3];
           const col = isQso ? '#9ed4ff' : (distMly < 180 ? '#ffe4ba' : distMly < 750 ? '#c4d8ff' : '#d8b8ff');
           const sz = isQso ? 3.8 : (distMly < 250 ? 3.4 : 2.7);
-          pushExt(g[1], g[2], distMly, col, sz, isQso ? 3 : 2, 'gal3d', g);
+          ext.push(radecToXYZ(g[1] / 15, g[2], distMly), col, sz, isQso ? 3 : 2, 'gal3d', g);
         }
+        await pause();
 
         // Objects inside the Magellanic Clouds travel with their galaxy, not with the Sun: give each cloud its own range
+        const count = gal.refs.length;
         const hostOf = (i) => {
           if (i < starRows) return 0;
-          const o = i * 3, host = satelliteHost({ x: galPick[o], y: galPick[o + 1], z: galPick[o + 2] });
+          const o = i * 3, host = satelliteHost({ x: gal.pick[o], y: gal.pick[o + 1], z: gal.pick[o + 2] });
           return host ? SATELLITE_HOSTS.indexOf(host.id) + 1 : 0;
         };
         const buckets = [[], ...SATELLITE_HOSTS.map(() => [])];
-        for (let i = 0; i < gi; i++) buckets[hostOf(i)].push(i);
+        for (let i = 0; i < count; i++) buckets[hostOf(i)].push(i);
         const order = buckets.flat();
-        const galSorted = new Float32Array(gi * 8), pickSorted = new Float32Array(gi * 3);
+        const galSorted = new Float32Array(count * 8), pickSorted = new Float32Array(count * 3);
         order.forEach((from, to) => {
-          galSorted.set(galArr.subarray(from * 8, from * 8 + 8), to * 8);
-          pickSorted.set(galPick.subarray(from * 3, from * 3 + 3), to * 3);
+          galSorted.set(gal.arr.subarray(from * 8, from * 8 + 8), to * 8);
+          pickSorted.set(gal.pick.subarray(from * 3, from * 3 + 3), to * 3);
         });
         let first = buckets[0].length;
         this.satelliteRanges = SATELLITE_HOSTS.map((id, k) => {
@@ -10821,12 +10957,12 @@
           return range;
         });
         this.galPickPos = pickSorted;
-        this.galPickRefs = order.map(i => galRefs[i]);
-        this.extPickPos = extPick.subarray(0, ei * 3);
-        this.extPickRefs = extRefs;
+        this.galPickRefs = order.map(i => gal.refs[i]);
+        this.extPickPos = ext.pick.subarray(0, ext.refs.length * 3);
+        this.extPickRefs = ext.refs;
 
         if (CosmicGL.ok && CosmicGL.uploadRealCatalog) {
-          CosmicGL.uploadRealCatalog(galSorted, gi, extArr.subarray(0, ei * 8), ei, starRows, this.satelliteRanges);
+          CosmicGL.uploadRealCatalog(galSorted, count, ext.arr.subarray(0, ext.refs.length * 8), ext.refs.length, starRows, this.satelliteRanges);
         }
       },
 
@@ -11339,6 +11475,12 @@
 
       // Real-Archive Browsing Tabs (35,339+ Official Objects from NASA, OpenNGC, SIMBAD)
       if (!state.interiorStars.length && cat.startsWith('db-')) {
+        if (RealUniverseDB.failed) {
+          RealUniverseDB.failed = false; // opening the tab again retries
+          document.getElementById('catalog-count').textContent = '실측 목록을 불러오지 못했습니다';
+          listEl.innerHTML = '<div class="p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">인터넷 연결을 확인한 뒤 이 탭을 다시 눌러 주세요.</div>';
+          return;
+        }
         if (!RealUniverseDB.loaded) {
           document.getElementById('catalog-count').textContent = '공식 실측 아카이브 로딩 중...';
           listEl.innerHTML = '<div class="p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">NASA 외계행성 · OpenNGC · SIMBAD 카탈로그를 불러오는 중입니다...</div>';
@@ -11427,7 +11569,7 @@
 
       const dbSuffix = RealUniverseDB.loaded
         ? ` · 실측 DB ${(RealUniverseDB.totalCount + RealUniverseDB.planetCount).toLocaleString()}+`
-        : ' · 전 우주 검색';
+        : RealUniverseDB.loading ? ' · 목록 받는 중' : ' · 전 우주 검색';
       document.getElementById('catalog-count').textContent = state.interiorStars.length
         ? `은하 내부 ${items.length}개 별`
         : `주요 ${items.length}개${dbSuffix}`;
@@ -12665,6 +12807,7 @@
     // =========================================================================
     // 13. BOOTSTRAP
     // =========================================================================
+    RealUniverseDB.init();
     resize();
     syncTimeButtons();
     renderCatalogList();
@@ -12676,7 +12819,10 @@
     updateTopLocation();
     if (state.audioEnabled) SpaceAudio.enableDefault();
     syncToggleStyles();
-    setTimeout(() => RealUniverseDB.init(), 350);
+    requestAnimationFrame(() => requestAnimationFrame(() => { // the first frame is out
+      document.documentElement.classList.remove('booting');
+      setTimeout(() => document.getElementById('boot').remove(), 600);
+    }));
     requestAnimationFrame(render);
   })();
   </script>
