@@ -5,7 +5,7 @@
 ## 주요 기능
 
 - **실제 천문 좌표 기반 3D 카탈로그**: 적경(RA)·적위(Dec)·거리(ly)를 3D 데카르트 좌표로 변환해 110개 이상의 주요 항성, 은하, 성운, 구상성단, 초대질량 블랙홀, 퀘이사, 초은하단, 우주 거대 공동(Boötes Void)을 배치했습니다.
-- **실측 별하늘과 별자리**: 겉보기 등급이 알려진 실제 별 약 8,600개를 카메라 위치에서 보이는 밝기로 그립니다. 국제천문연맹(IAU)의 별자리 88개가 실제 별을 이으며, 시간을 돌리거나 다른 별로 떠나면 모양이 변합니다. 상단 눈금은 시선의 적경·적위입니다.
+- **실측 별하늘과 별자리**: 겉보기 등급이 알려진 실제 별 약 9,000개를 카메라 위치에서 보이는 밝기로 그립니다. 국제천문연맹(IAU)의 별자리 88개가 실제 별을 이으며, 시간을 돌리거나 다른 별로 떠나면 모양이 변합니다. 상단 눈금은 시선의 적경·적위입니다.
 - **천체력 기반 태양계**: 페이지를 연 순간의 날짜에서 시작합니다. 행성은 JPL 근사 궤도 요소, 달은 Meeus 주요 항, 자전축과 자전은 IAU 값을 씁니다. PyEphem과 비교해 1900–2050년에 행성은 약 10′, 달은 약 6′ 안에서 일치합니다. 궤도 간격은 보기 좋게 압축했지만 방향과 이심률은 실제 값입니다.
 - **행성을 도는 위성 13개**: 이오·유로파·가니메데·칼리스토, 미마스·엔셀라두스·테티스·디오네·레아·타이탄·이아페투스, 트리톤, 카론이 그 시각의 실제 방향에 놓이고, 한쪽 면을 행성에 둔 채 돕니다(IAU 자전 요소). 크기 비율은 실제 값이고, 행성에서의 거리는 한 화면에 들어오도록 로그로 압축했습니다.
 - **우주 거리 눈금**: 천체마다 로그 거리 눈금, 빛이 떠난 때, 적색편이, 그때 우주의 크기와 나이, 연주시차, 거리의 근거(실측 / 적색편이 환산 / 통계적 추정)를 보여 줍니다. 행성에 접근하면 태양·지구까지의 거리, 공전 속도, 빛 도달 시간이 실시간으로 나옵니다.
@@ -62,7 +62,7 @@ App Store, Google Play, 데스크톱용 스크린샷과 피처 그래픽은 [`sc
 
 - 별·외계행성·성운·은하: CDS SIMBAD, NASA Exoplanet Archive, [OpenNGC](https://github.com/mattiaverga/OpenNGC) (CC BY-SA 4.0)
 - 별자리 선: IAU 별자리 그림(Sky & Telescope의 Alan MacRobert·Roger Sinnott·Rick Fienberg), [Stellarium](https://github.com/Stellarium/stellarium) 팀이 히파르코스 번호로 입력 (CC BY-SA 4.0). 선을 이어 붙이고 한글 이름을 더했습니다(`scripts/constellation-figures.json`, `data/stars-sky.cols.json`의 `figures`).
-- 별자리 별의 위치, SIMBAD에 V등급이 없는 별의 등급: [HYG database v4.2](https://www.astronexus.com/projects/hyg) (CC BY-SA 4.0, `scripts/naked-eye-gaps.json`)
+- 별자리 별의 위치, SIMBAD에 V등급이 없는 육안 별 440개의 위치와 등급: [HYG database v4.2](https://www.astronexus.com/projects/hyg) (CC BY-SA 4.0). 이 440개의 거리·고유운동·분광형은 Stellarium 23.4 별 목록에 실린 히파르코스·Gaia 값입니다(`scripts/naked-eye-gaps.json`).
 - 은하수: [Kevinmloch의 렌더링](https://commons.wikimedia.org/wiki/File:Milky_Way_360_equirectangular_rendering_with_foreground_stars_removed.png), Gaia EDR3 자료(ESA/Gaia/DPAC), CC BY-SA 4.0. 크기를 줄여 다시 압축했습니다(`data/textures/milky-way-*.webp`).
 - 수성·화성·목성·토성·해왕성 지도: [Solar System Scope](https://www.solarsystemscope.com/textures/), CC BY 4.0(NASA 영상 기반). 크기를 줄이고 밝기와 색을 조정했습니다.
 - 명왕성 지도: NASA/JHUAPL/SwRI · 카론 지도: New Horizons 팀, NASA, JHUAPL, SwRI, LPI, USGS Astrogeology (2017)
@@ -70,7 +70,7 @@ App Store, Google Play, 데스크톱용 스크린샷과 피처 그래픽은 [`sc
 - 지구·달 지도: NASA Visible Earth / LRO 영상 ([three-globe](https://github.com/vasturiano/three-globe), [globe.gl](https://github.com/vasturiano/globe.gl) 예제에 포함된 파일을 가공, MIT)
 - 같은 출처 목록이 앱의 `항해 기록` 탭 안 `데이터와 이미지 출처`에도 있습니다.
 - 거리가 측정되지 않은 카탈로그 천체는 통계적 추정값을 쓰며, 정보 패널에 `통계적 추정`으로 표시합니다.
-- 카탈로그는 열 단위 파일 `data/*.cols.json`로 저장합니다(형식: `scripts/columns.mjs`). 첫 화면에 필요한 별은 `stars-sky`에 따로 두어 먼저 받습니다. `npm run build:catalogs`로 다시 만들며, `-- --offline`을 붙이면 네트워크 없이 기존 파일만 정리하고, `-- --fill-stars`를 붙이면 빠진 육안 별만 SIMBAD에서 채웁니다.
+- 카탈로그는 열 단위 파일 `data/*.cols.json`로 저장합니다(형식: `scripts/columns.mjs`). 첫 화면에 필요한 별은 `stars-sky`에 따로 두어 먼저 받습니다. `npm run build:catalogs`로 다시 만들며, `-- --offline`을 붙이면 네트워크 없이 기존 파일만 정리합니다.
 - `npm run build`는 `data/` 전체의 지문을 데이터 주소(`?v=…`)에 넣습니다. 데이터가 바뀌면 주소도 바뀌므로, 브라우저가 옛 파일과 새 파일을 섞어 쓰지 않습니다.
 - 유틸리티 클래스를 추가하거나 바꾼 뒤에는 `npm run build:css`로 `index.html` 안의 CSS를 다시 만듭니다. CDN 스크립트는 쓰지 않습니다.
 - `?gfx=high`를 붙이면 자동 화질 조절을 끕니다.

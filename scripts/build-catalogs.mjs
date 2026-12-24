@@ -14,9 +14,6 @@
  *
  * Offline mode: `node scripts/build-catalogs.mjs --offline [--ongc=NGC.csv,addendum.csv]` re-derives distances from
  * the files already in data/ (and OpenNGC CSVs on disk) without contacting any archive.
- *
- * Star gaps: `node scripts/build-catalogs.mjs --fill-stars` keeps every file as it is and only asks SIMBAD for the
- * naked-eye stars that data/ still lacks (scripts/naked-eye-gaps.json).
  */
 
 import fs from 'node:fs';
@@ -365,7 +362,6 @@ async function buildBrightStars() {
     ]);
   }
 
-  await fillNakedEyeGaps(items);
   addMissingBrightStars(items);
 
   const payload = {
@@ -466,6 +462,14 @@ function addMissingBrightStars(items) {
   const known = new Set(items.map((s) => s[0]));
   for (const row of rows) if (!known.has(row[0])) items.push(row);
   for (const s of items) if (s[4] === null && HIPPARCOS_V[s[0]]) s[4] = HIPPARCOS_V[s[0]];
+
+  // Naked-eye stars that the magnitude query misses because SIMBAD keeps no V for them. Some came with the nearest stars
+  const bright = starFinder(items), byId = new Map(items.map((s) => [s[0], s]));
+  for (const row of source('naked-eye-gaps').stars) {
+    if (bright(row[1], row[2])) continue;
+    if (byId.has(row[0])) byId.get(row[0])[4] = row[4];
+    else items.push(row);
+  }
   items.sort((a, b) => (a[4] ?? 99) - (b[4] ?? 99));
 }
 
@@ -485,29 +489,6 @@ function starFinder(items) {
     }
     return best;
   };
-}
-
-// Stars that the magnitude query misses because SIMBAD keeps no V for them: asked for by Hipparcos number
-async function fillNakedEyeGaps(items) {
-  const { v } = source('naked-eye-gaps'), hips = Object.keys(v), byId = new Map(items.map((s) => [s[0], s]));
-  let added = 0;
-  for (let i = 0; i < hips.length; i += 150) {
-    const adql = `
-      SELECT i.id, b.main_id, b.ra, b.dec, b.plx_value, b.sp_type, b.pmra, b.pmdec
-      FROM ident AS i JOIN basic AS b ON b.oid = i.oidref
-      WHERE i.id IN (${hips.slice(i, i + 150).map((h) => `'HIP ${h}'`).join(', ')})
-    `.replace(/\s+/g, ' ').trim();
-    const res = await fetchJson(`https://simbad.harvard.edu/simbad/sim-tap/sync?request=doQuery&lang=adql&format=json&query=${encodeURIComponent(adql)}`);
-    const known = starFinder(items);
-    for (const [hip, rawId, ra, dec, plx, sp, pmra, pmdec] of res.data || []) {
-      if (!Number.isFinite(plx) || plx <= 0.08 || known(ra, dec)) continue;
-      const id = String(rawId).replace(/^\*\s+/, '').replace(/\s+/g, ' ').trim(), mag = v[hip.replace(/\D+/g, '')];
-      if (byId.has(id)) byId.get(id)[4] = mag; // came with the nearest stars, which have no magnitude
-      else items.push([id, round(ra, 4), round(dec, 4), round((1000 / plx) * PC_TO_LY, 2), mag, (sp || '').trim().slice(0, 10), round(pmra, 1), round(pmdec, 1)]);
-      added++;
-    }
-  }
-  console.log(`  -> ${added} of ${hips.length} naked-eye stars without a V magnitude in SIMBAD filled in`);
 }
 
 // The 88 IAU figures as chains of catalogue rows. A corner that is not in the catalogue is passed over, its neighbours joined
@@ -545,7 +526,7 @@ function refineOffline() {
   const stars = readStars();
   addMissingBrightStars(stars.items);
   stars.count = stars.items.length;
-  writeStars(stars);
+  console.log(`  -> Wrote ${writeStars(stars)}: ${stars.count} real bright/nearby stars`);
 
   const gal = readCatalog('galaxies-3d');
   if (!gal.refined) {
@@ -569,14 +550,6 @@ function redshiftFromComovingLy(ly) {
 
 async function main() {
   const t0 = Date.now();
-  if (process.argv.includes('--fill-stars')) {
-    const stars = readStars();
-    await fillNakedEyeGaps(stars.items);
-    stars.count = stars.items.length;
-    stars.updated = new Date().toISOString().slice(0, 10);
-    console.log(`  -> Wrote ${writeStars(stars)}: ${stars.count} real bright/nearby stars`);
-    return;
-  }
   if (process.argv.includes('--offline')) {
     if (process.argv.some((a) => a.startsWith('--ongc='))) await buildOpenNGC();
     refineOffline();

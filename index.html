@@ -486,7 +486,7 @@
             <li><b>외계행성</b> NASA Exoplanet Archive</li>
             <li><b>성운·성단·은하 목록</b> <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener noreferrer">OpenNGC</a>, CC BY-SA 4.0</li>
             <li><b>별자리 선</b> IAU · Sky &amp; Telescope, <a href="https://github.com/Stellarium/stellarium" target="_blank" rel="noopener noreferrer">Stellarium</a> 입력, CC BY-SA 4.0 (한글 이름 추가)</li>
-            <li><b>별 위치·등급 보충</b> <a href="https://www.astronexus.com/projects/hyg" target="_blank" rel="noopener noreferrer">HYG v4.2</a>, CC BY-SA 4.0</li>
+            <li><b>별 위치·등급 보충</b> <a href="https://www.astronexus.com/projects/hyg" target="_blank" rel="noopener noreferrer">HYG v4.2</a>, CC BY-SA 4.0 · 거리는 Stellarium 별 목록의 히파르코스·Gaia 값</li>
             <li><b>은하수</b> <a href="https://commons.wikimedia.org/wiki/File:Milky_Way_360_equirectangular_rendering_with_foreground_stars_removed.png" target="_blank" rel="noopener noreferrer">Kevinmloch</a>, ESA/Gaia/DPAC 자료, CC BY-SA 4.0 (축소)</li>
             <li><b>수성·화성·목성·토성·해왕성</b> <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a>, CC BY 4.0 (축소·밝기 조정)</li>
             <li><b>지구·달</b> NASA Visible Earth, NASA LRO</li>
@@ -4447,7 +4447,12 @@
           vec2 q = (gl_PointCoord * 2.0 - 1.0) * vHalf;
           float r2 = dot(q, q);
           float core = exp(-r2 / (vCore * vCore));
-          float halo = vHalo > 0.0 ? exp(-sqrt(r2) / (vHalo * 0.30)) * 0.22 + exp(-r2 / (vHalo * vHalo * 0.12)) * 0.25 : 0.0;
+          float halo = 0.0;
+          if (vHalo > 0.0) {
+            float r = sqrt(r2);
+            halo = exp(-r / (vHalo * 0.30)) * 0.22 + exp(-r2 / (vHalo * vHalo * 0.12)) * 0.25;
+            halo *= 1.0 - smoothstep(0.55, 1.0, r / vHalf); // gone before the edge of the point, or bright stars sit in a faint square
+          }
           float sp = 0.0;
           if (vSpike > 0.0) {
             float L = vHalf * 0.95;
@@ -8336,13 +8341,13 @@
       ctx.strokeStyle = `rgba(195, 232, 255, ${(alpha * 1.15).toFixed(3)})`;
       ctx.stroke(corners);
       if (state.showLabels && !state.cinemaMode) {
-        ctx.fillStyle = `rgba(172, 216, 250, ${(alpha * 2.5).toFixed(3)})`;
-        ctx.strokeStyle = `rgba(2, 5, 12, ${(alpha * 3).toFixed(3)})`; // a dark edge, or names drown in the Milky Way
+        ctx.fillStyle = `rgba(172, 216, 250, ${Math.min(0.56, alpha * 3.7).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(2, 5, 12, ${Math.min(0.62, alpha * 4).toFixed(3)})`; // a dark edge, or names drown in the Milky Way
         ctx.lineWidth = 3;
         ctx.lineJoin = 'round';
         // Names of stars and planets go first (where the last frame had them); figure names take the free places around them
         const taken = state.labelHits.map(h => [h.x1, h.y1, h.x2, h.y2]);
-        if (state.logScale < -2.2) for (const h of state.planetHits) taken.push([h.x - h.r, h.y - 8, h.x + h.r + 32, h.y + 14]);
+        if (state.logScale < -2.2) for (const h of state.planetHits) taken.push([h.x - h.r, h.y - h.r, h.x + h.r + 24, h.y + h.r]);
         for (const [name, x, middle] of labels) {
           const w = name.length * 5 + 2;
           if (x < -w || x > state.width + w || middle < -30 || middle > state.height + 30) continue;
@@ -11085,7 +11090,7 @@
       // Every star with a measured magnitude, as the GPU draws it: place, colour, motion (ly per Myr), absolute magnitude
       buildNightSky(file) {
         const [ra, dec, ly, pmRA, pmDec] = file.cols.map(c => unpackColumn(c)), mag = unpackColumn(file.magV);
-        const figures = file.figures.map(([kr, chains]) => ({ kr, chains: chains.split('|').map(c => c.split(' ').map(Number)) }));
+        const figures = (file.figures || []).map(([kr, chains]) => ({ kr, chains: chains.split('|').map(c => c.split(' ').map(Number)) }));
         const corners = new Map(figures.flatMap(f => f.chains.flat()).map(i => [i, null])); // stars that a figure connects
         const seen = new Map(), tint = new Map();
         const n = mag.length, arr = new Float32Array(n * 10), xyz = new Float32Array(n * 3);
@@ -11345,7 +11350,7 @@
           }
         }
 
-        // 4) Search SIMBAD Naked-Eye & Nearby Real Stars (11,071)
+        // 4) Search SIMBAD Naked-Eye & Nearby Real Stars
         for (let i = 0; i < this.starItems.length && hits.length < limit; i++) {
           const s = this.starItems[i];
           const idL = s[0].toLowerCase();
