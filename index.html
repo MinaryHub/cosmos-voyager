@@ -1339,7 +1339,7 @@
         id: 'm31', code: 'M31 / NGC 224', kr: '안드로메다 은하', en: 'Andromeda Galaxy', cat: 'galaxy', morph: 'S',
         ra: 0.712, dec: 41.269, dist: 2537000, type: 'SA(s)b 거대 나선은하', sizeText: '직경 152,000 ly (~1조 별)',
         radiusLy: 76000, redshift: '254만 년 전 (청색편이)', inc: 1.25, pa: 0.65,
-        desc: '국부 은하군에서 가장 거대한 나선은하입니다. 약 1조 개의 별을 품고 있으며 초속 110km로 접근 중이어서 약 45억 년 뒤 우리 은하와 충돌·합병합니다.'
+        desc: '국부 은하군에서 가장 거대한 나선은하입니다. 약 1조 개의 별을 품고 있으며 초속 110km로 접근 중이어서 약 45억 년 뒤 우리 은하와 충돌할 수 있습니다. 2025년 연구(Sawala 등)는 100억 년 안에 두 은하가 합쳐질 확률을 절반쯤으로 봅니다. 시간을 빠르게 돌리면 합쳐지는 경우를 볼 수 있습니다.'
       },
       {
         id: 'm110', code: 'M110 / NGC 205', kr: 'M110', en: 'Messier 110', cat: 'galaxy', morph: 'E',
@@ -3179,7 +3179,9 @@
       return Math.max(0.05, lcdmA(Math.max(1e6, COSMIC_AGE_YR + Math.min(tYears, 3.0e10))));
     }
 
-    // Andromeda–Milky Way gravitational collision trajectory factor (1.0 at t=0 -> 0.04 at +4.5 Gyr -> Milkomeda merger)
+    // Andromeda–Milky Way distance as a fraction of today's (1 at t=0 → 0.035 at the first passage, +4.5 Gyr → 0 once merged).
+    // This is the case in which the two do merge; Sawala et al. (2025) give it about even odds within 10 Gyr
+    const ANDROMEDA_MERGED_AT = 6.4e9;
     function getAndromedaSeparationFactor(tYears) {
       const tGyr = tYears / 1e9;
       if (tGyr < 0) {
@@ -3191,10 +3193,19 @@
         const u = tGyr / 4.5;
         return Math.max(0.035, 1 - 0.651 * u - 0.314 * u * u); // starts at the measured 110 km/s
       }
-      // Post-collision tidal bounce & damped coalescence into Milkomeda by +6.5 Gyr
-      const dt = tGyr - 4.5;
-      return 0.035 + 0.24 * Math.exp(-dt * 0.75) * Math.abs(Math.sin(dt * 1.65));
+      // Swings out once more, then falls back for good
+      const dt = tGyr - 4.5, back = ANDROMEDA_MERGED_AT / 1e9 - 4.5;
+      return dt >= back ? 0 : 0.035 * (1 - dt / back) + 0.24 * Math.exp(-dt * 0.75) * Math.sin(Math.PI * dt / back);
     }
+    // 0 while they are two spirals, 1 once both have dissolved into a single elliptical galaxy
+    function getMergedAmount(tYears) {
+      const u = Math.max(0, Math.min(1, (tYears - ANDROMEDA_MERGED_AT) / 8e8 + 0.5));
+      return u * u * (3 - 2 * u);
+    }
+    const MILKOMEDA = {
+      id: 'milkomeda', kr: '밀코메다 은하', cat: 'galaxy', morph: 'E', color: '#f0d3a0', radiusLy: 105000,
+      inc: MW_OBJ.inc, pa: MW_OBJ.pa, axisRatio: 0.78
+    };
 
     function getDynamicPos(obj, tYears) {
       if (!obj) return { x: 0, y: 0, z: 0 };
@@ -3380,7 +3391,7 @@
       } else if (obj.dist > 5e6) {
         label = `${Math.round(speedKmS).toLocaleString()} km/s (${radialKmS >= 0 ? '후퇴' : '접근'})`;
       } else if (obj.id === 'm31') {
-        label = `${Math.round(Math.abs(radialKmS)).toLocaleString()} km/s (${radialKmS < 0 ? '충돌 접근' : '조석 진동'})`;
+        label = tYears >= ANDROMEDA_MERGED_AT ? '우리은하와 합쳐짐' : `${Math.round(Math.abs(radialKmS)).toLocaleString()} km/s (${radialKmS < 0 ? '접근' : '후퇴'})`;
       } else {
         label = `${speedKmS.toFixed(1)} km/s (${radialKmS < -2 ? '접근' : radialKmS > 2 ? '후퇴' : '공전'})`;
       }
@@ -3406,10 +3417,10 @@
         const rounded = Math.round(yr);
         return rounded >= 1 ? `AD ${rounded.toLocaleString()}` : `BC ${(1 - rounded).toLocaleString()}`;
       }
-      const sign = tYears >= 0 ? '+' : '-';
-      if (absT < 1e6) return `${sign}${(absT / 1e4).toFixed(1)}만 년`;
-      if (absT < 1e8) return `${sign}${(absT / 1e6).toFixed(2)}백만 년`;
-      return `${sign}${(absT / 1e8).toFixed(2)}억 년`;
+      const side = tYears >= 0 ? '뒤' : '전';
+      if (absT < 1e6) return `${(absT / 1e4).toFixed(1)}만 년 ${side}`;
+      if (absT < 1e8) return `${Math.round(absT / 1e4).toLocaleString()}만 년 ${side}`;
+      return `${(absT / 1e8).toFixed(2)}억 년 ${side}`;
     }
 
     const TIME_BOUNDS = { min: -1.36e10, max: 2.8e10 };
@@ -3422,9 +3433,7 @@
       if (state.focusedPlanet) return CLOSE_ORBIT_RATE;
       if (logScale < -2.2) return 0.083333; // 1 month/s — see planets & moons orbit smoothly
       if (logScale < 2.6) return 10000;     // 10k yr/s — see real Gaia stellar proper motion
-      if (logScale < 5.4) return 10000000;  // 10 Myr/s — see Milky Way spiral rotation
-      if (logScale < 7.2) return 100000000; // 100 Myr/s — see Andromeda 4.5 Gyr collision!
-      return 1000000000;                    // 1 Gyr/s — see Hubble expansion across cosmic web!
+      return 1000000; // 1 Myr/s: the Milky Way visibly turns, while galaxies stay about as far apart as they are today
     }
 
     // Human-readable simulation speed, e.g. "1일/s", "1개월/s", "1천만년/s"
@@ -5996,11 +6005,19 @@
       }
       let texBudget = 0;
 
+      // 0: a disc with spiral arms, 1: an elliptical galaxy. The Milky Way becomes one as it merges with Andromeda
+      function roundness(host) {
+        if (host === MW_OBJ) return getMergedAmount(state.simYears);
+        return host && (host.morph === 'E' || host.cat === 'bh') ? 1 : 0;
+      }
+
       function findHost(look) {
         if (frameNo - hostCache.frame < 6 && hostCache.frame >= 0) return hostCache;
         let host = null, best = 9;
+        const oneGalaxy = getMergedAmount(state.simYears) > 0;
         for (let i = 0; i < HOST_GALAXIES.length; i++) {
           const g = HOST_GALAXIES[i];
+          if (oneGalaxy && g === M31_OBJ) continue; // it is becoming part of the Milky Way
           const p = getDynamicPos(g, state.simYears);
           const rel = Math.hypot(p.x - look.x, p.y - look.y, p.z - look.z) / g.radiusLy;
           if (rel < best) { best = rel; host = g; }
@@ -6096,12 +6113,12 @@
           const hl = Math.hypot(hx, hy, hz) || 1;
           sky.hostDir = [hx / hl, hy / hl, hz / hl];
         }
-        const isEllip = Boolean(host) && (host.morph === 'E' || host.cat === 'bh');
+        const round = roundness(host);
         sky.host = host;
         sky.hostInside = host ? 1 - smooth(0.85, 1.45, hc.rel) : 0;
         const warpDim = 1 - 0.6 * o.warp;
-        sky.band = (isEllip ? 0 : presence) * warpDim * (host && host.id !== 'milky-way' ? 0.7 : 0.82);
-        sky.ellip = (isEllip ? presence : 0) * warpDim;
+        sky.band = presence * (1 - round) * warpDim * (host && host.id !== 'milky-way' ? 0.7 : 0.82);
+        sky.ellip = presence * round * warpDim;
         sky.starAmt = (0.38 + 0.62 * presence) * (1 - smooth(0.03, 0.30, o.warp));
         sky.deepAmt = (0.30 + 0.70 * (1 - presence)) * (1 - smooth(0.02, 0.22, o.warp));
         // Where the camera sits in the star catalogue's own (Sun-co-moving) frame, and how "home" its sky still looks
@@ -6291,7 +6308,8 @@
         // Infinite 3D star volume (inside a galaxy, from interstellar to galactic scales)
         if (ready(progVol) && sky.host && o.camDist) {
           const lr = Math.log10(sky.host.radiusLy);
-          const amt = sky.hostInside * smooth(-0.2, 0.7, o.logScale) * (1 - smooth(lr - 0.35, lr + 0.25, o.logScale)) * (1 - smooth(0.02, 0.25, o.warp));
+          const settled = Math.min(1, Math.abs(roundness(sky.host) - 0.5) * 3); // hidden while its shape changes
+          const amt = settled * sky.hostInside * smooth(-0.2, 0.7, o.logScale) * (1 - smooth(lr - 0.35, lr + 0.25, o.logScale)) * (1 - smooth(0.02, 0.25, o.warp));
           if (amt > 0.01) api.drawStarVolume(o, b, px, amt);
         }
         gl.disable(gl.BLEND);
@@ -6322,7 +6340,7 @@
         const vr = Math.pow(10, o.logScale);
         const oct = Math.log2(vr * 0.6);
         const fl = Math.floor(oct), fr = oct - fl;
-        const isE = host.morph === 'E' || host.cat === 'bh';
+        const isE = roundness(host) > 0.5;
         gl.useProgram(progVol.p);
         const u = (n) => progVol.u(n);
         gl.uniform3f(u('uF'), b.fx, b.fy, b.fz);
@@ -6388,7 +6406,7 @@
           const hp = getDynamicPos(host, state.simYears);
           const gb = galaxyBasis(host);
           const Rg = host.radiusLy;
-          const isE = host.morph === 'E' || host.cat === 'bh';
+          const isE = roundness(host) > 0.5;
           let sum = 0;
           for (const s of COUNT_SAMPLES) {
             const x = look.x - hp.x + s[0] * vr, y = look.y - hp.y + s[1] * vr, z = look.z - hp.z + s[2] * vr;
@@ -7964,6 +7982,8 @@
       state.screenHits = [];
       state.labelHits = [];
       const labelsToDraw = [];
+      const merged = getMergedAmount(state.simYears), oneGalaxy = state.simYears >= ANDROMEDA_MERGED_AT;
+      const tellDistance = state.logScale < (oneGalaxy ? 6.2 : 7.2); // further out Andromeda and home are the same point
 
       for (let i = 0; i < renderItems.length; i++) {
         const item = renderItems[i];
@@ -8035,7 +8055,9 @@
 
         // Draw volumetric 3D particle galaxy when screen radius > 8px
         if (obj.cat === 'galaxy' && trueScreenR > 8 && trueScreenR < W * 4.5) {
-          drawGalaxyCloud(obj, rx, ry, rz, basis, camDist, focal, cx, cy, trueScreenR);
+          const spiral = obj === MW_OBJ || obj === M31_OBJ ? 1 - merged : 1;
+          if (spiral > 0.01) drawGalaxyCloud(obj, rx, ry, rz, basis, camDist, focal, cx, cy, trueScreenR, spiral);
+          if (obj === MW_OBJ && merged > 0.01) drawGalaxyCloud(MILKOMEDA, rx, ry, rz, basis, camDist, focal, cx, cy, MILKOMEDA.radiusLy * proj.scale, merged);
         }
 
         // Draw Black Hole / Quasar Accretion Disk & Relativistic Jets
@@ -8222,7 +8244,8 @@
 
         // Queue smart non-overlapping labels
         if (state.showLabels && homeVanish > 0.6) {
-          const priority = isSelected ? 1000 : isHovered ? 950 : isFocused ? 900 : (obj.parentGalaxy ? 20 : 100) - Math.log10(d + 1);
+          if (oneGalaxy && (obj === MW_OBJ || obj.id === 'sgr-a') && !isSelected && !isHovered) continue; // the merged galaxy has one name
+          const priority = isSelected ? 1000 : isHovered ? 950 : isFocused ? 900 : (obj.parentGalaxy ? 20 : obj === M31_OBJ && tellDistance ? 102 : 100) - Math.log10(d + 1);
           labelsToDraw.push({ obj, x: proj.x, y: proj.y, offset: spriteRadius + 7, priority, isSelected, isHovered, isFocused, isSky: false });
         }
       }
@@ -8247,29 +8270,39 @@
       if (state.showLabels && !state.cinemaMode && labelsToDraw.length > 0) {
         labelsToDraw.sort((a, b) => b.priority - a.priority);
         const occupied = [];
-        ctx.font = '12px system-ui, -apple-system, sans-serif';
+        const nameFont = '12px system-ui, -apple-system, sans-serif', noteFont = '11px system-ui, -apple-system, sans-serif';
+        ctx.font = nameFont;
         ctx.textBaseline = 'middle';
         let drawn = 0;
 
         for (let i = 0; i < labelsToDraw.length && drawn < 42; i++) {
           const lb = labelsToDraw[i];
-          const text = lb.obj.kr;
-          const tw = ctx.measureText(text).width;
-          const lx = lb.x + lb.offset;
-          const ly = lb.y;
-          const box = { x1: lx - 5, y1: ly - 10, x2: lx + tw + 7, y2: ly + 10 };
+          const text = lb.obj === M31_OBJ && oneGalaxy ? MILKOMEDA.kr : lb.obj.kr;
+          const notes = lb.obj === M31_OBJ && !lb.isSky && tellDistance ? andromedaNotes() : [];
+          let tw = ctx.measureText(text).width;
+          if (notes.length) {
+            ctx.font = noteFont;
+            tw = Math.max(tw, ...notes.map(n => ctx.measureText(n).width));
+            ctx.font = nameFont;
+          }
+          const always = lb.isSelected || lb.isFocused || lb.isHovered;
+          const boxAt = (x, y) => ({ x1: x - 5, y1: y - 10, x2: x + tw + 7, y2: y + 10 + notes.length * 14 });
+          const apart = (list, b) => list.every(o => b.x1 >= o.x2 || b.x2 <= o.x1 || b.y1 >= o.y2 || b.y2 <= o.y1);
+          let lx = lb.x + lb.offset, ly = lb.y;
+          if (notes.length) {
+            // A label with a distance is worth some room: right or left of the object, a little lower if need be, never under a panel
+            const inside = Math.max(12, Math.min(lx, W - tw - 12)), panels = openPanels();
+            const spot = [0, 22, 40, 58].flatMap(dy => [lx, lb.x - lb.offset - tw, inside].map(x => [x, lb.y + dy])).find(([x, y]) => {
+              const b = boxAt(x, y);
+              return b.x1 > 4 && b.x2 < W - 4 && apart(panels, b) && (always || apart(occupied, b));
+            });
+            [lx, ly] = spot || [inside, ly];
+          }
+          const box = boxAt(lx, ly);
 
-          if (!lb.isSelected && !lb.isFocused && !lb.isHovered) {
+          if (!always) {
             if (isOccludedByFg(lb.x, lb.y, 12) || isOccludedByFg((box.x1 + box.x2) * 0.5, ly, 10)) continue;
-            let collides = false;
-            for (let j = 0; j < occupied.length; j++) {
-              const o = occupied[j];
-              if (box.x1 < o.x2 && box.x2 > o.x1 && box.y1 < o.y2 && box.y2 > o.y1) {
-                collides = true;
-                break;
-              }
-            }
-            if (collides) continue;
+            if (!apart(occupied, box)) continue;
           }
 
           occupied.push(box);
@@ -8282,8 +8315,9 @@
           });
           drawn++;
 
-          if (lb.isHovered || lb.isSelected) {
-            ctx.fillStyle = lb.isSelected ? 'rgba(10, 16, 28, 0.78)' : 'rgba(12, 20, 34, 0.68)';
+          const framed = lb.isHovered || lb.isSelected;
+          if (framed || notes.length) {
+            ctx.fillStyle = lb.isSelected ? 'rgba(10, 16, 28, 0.78)' : lb.isHovered ? 'rgba(12, 20, 34, 0.68)' : 'rgba(8, 13, 24, 0.72)';
             ctx.strokeStyle = lb.isSelected ? 'rgba(214, 236, 255, 0.62)' : 'rgba(170, 210, 245, 0.42)';
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -8291,11 +8325,17 @@
               ? ctx.roundRect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1, 4)
               : ctx.rect(box.x1, box.y1, box.x2 - box.x1, box.y2 - box.y1);
             ctx.fill();
-            ctx.stroke();
+            if (framed) ctx.stroke();
           }
 
           ctx.fillStyle = lb.isSelected ? '#eaf5ff' : lb.isHovered ? '#ffffff' : lb.isFocused ? '#ffffff' : lb.isSky ? 'rgba(175, 212, 245, 0.74)' : 'rgba(220, 232, 248, 0.82)';
           ctx.fillText(text, lx, ly);
+          if (notes.length) {
+            ctx.font = noteFont;
+            ctx.fillStyle = 'rgba(175, 212, 245, 0.82)';
+            notes.forEach((n, k) => ctx.fillText(n, lx, ly + 15 + k * 14));
+            ctx.font = nameFont;
+          }
         }
       }
 
@@ -8306,6 +8346,29 @@
       drawSpacecraftHUD(basis, camDist, focal, cx, cy, W, H, lookX, lookY, lookZ, warpIntensity);
 
       requestAnimationFrame(render);
+    }
+
+    // Where the open panels are, looked up now and then
+    const panelBoxes = { at: -1e9, list: [] };
+    function openPanels() {
+      const now = performance.now();
+      if (now - panelBoxes.at > 300) {
+        panelBoxes.at = now;
+        panelBoxes.list = ['inspector-card', 'sidebar-panel'].map(id => document.getElementById(id).getBoundingClientRect())
+          .filter(r => r.width > 0).map(r => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }));
+      }
+      return panelBoxes.list;
+    }
+
+    // Under Andromeda's name: how far away it is, and the simulated date once that is far from today
+    function andromedaNotes() {
+      const t = state.simYears, far = Math.abs(t) >= 1e8;
+      const when = `약 ${formatYearsKo(Math.abs(t))} ${t < 0 ? '전' : '뒤'}`;
+      const inLightYears = (ly) => formatYearsKo(ly).replace(/년$/, '광년');
+      if (t >= ANDROMEDA_MERGED_AT) return [`우리은하와 안드로메다가 합쳐진 모습 · ${when}`];
+      const notes = [`우리은하까지 ${inLightYears(M31_OBJ.dist * getAndromedaSeparationFactor(t))}`];
+      if (far) notes.push(`${when} 모습 · 지금은 ${inLightYears(M31_OBJ.dist)}`);
+      return notes;
     }
 
     function drawDistanceGrid(basis, camDist, focal, cx, cy, viewRadius) {
@@ -8507,7 +8570,7 @@
         ctx.beginPath();
         let started = false;
         for (let i = 0; i <= 48; i++) {
-          const tSample = (i / 48) * 6.0e9; // 0 to +6 Gyr collision & Milkomeda merger
+          const tSample = (i / 48) * ANDROMEDA_MERGED_AT;
           const pos = getDynamicPos(m31, tSample);
           const p = projectRel(pos.x - lookX, pos.y - lookY, pos.z - lookZ, basis, camDist, focal, cx, cy);
           if (!p) { started = false; continue; }
@@ -8632,12 +8695,12 @@
       ctx.restore();
     }
 
-    function drawGalaxyCloud(obj, rx, ry, rz, basis, camDist, focal, cx, cy, screenR) {
+    function drawGalaxyCloud(obj, rx, ry, rz, basis, camDist, focal, cx, cy, screenR, amount = 1) {
       const pts = getGalaxyCloud(obj);
       const R = obj.radiusLy || 45000;
       const rotAngle = (state.simYears / GALACTIC_YEAR_YR) * Math.PI * 2;
       const axis = getGalaxyAxis(obj);
-      const fade = Math.min(1, (screenR - 8) / 35);
+      const fade = Math.min(1, (screenR - 8) / 35) * amount;
 
       let tidalStretch = 1.0;
       if ((obj.id === 'm31' || obj.id === 'milky-way') && state.simYears > 3.8e9 && state.simYears < 6.8e9) {
@@ -8726,7 +8789,7 @@
 
       // Volumetric luminous central bulge + halo glow
       if (coreP && screenR > 12) {
-        ctx.globalAlpha = 1 - 0.7 * texFade;
+        ctx.globalAlpha = (1 - 0.7 * texFade) * amount;
         const gr = Math.min(screenR * 0.78, 175);
         const cg = ctx.createRadialGradient(coreP.x, coreP.y, 0, coreP.x, coreP.y, gr);
         cg.addColorStop(0, obj.morph === 'E' ? 'rgba(255,244,214,0.74)' : 'rgba(255,248,224,0.68)');
@@ -10403,13 +10466,20 @@
     let lastTelemetryRefresh = 0;
     function updateTimeHUD() {
       setText('hud-epoch', formatEpoch(state.simYears));
+      // Far from today, the way back stands out
+      hudSet('btn-time-reset', Math.abs(state.simYears) >= 1e8, (el, far) => {
+        for (const c of ['border-[var(--primary)]', 'text-[var(--primary)]', 'font-semibold']) el.classList.toggle(c, far);
+        for (const c of ['border-[var(--border)]', 'text-[var(--muted-foreground)]']) el.classList.toggle(c, !far);
+      });
       if (state.focusedPlanet) updatePlanetTelemetry();
 
       // Highlight real astronomical milestone events as time unfolds
       const tGyr = state.simYears / 1e9;
       let evText = '';
-      if (tGyr >= 4.0 && tGyr <= 6.4) {
-        evText = '안드로메다–우리 은하 충돌·합병 (Milkomeda)';
+      if (tGyr >= 4.0 && state.simYears < ANDROMEDA_MERGED_AT) {
+        evText = '은하 충돌 중';
+      } else if (state.simYears >= ANDROMEDA_MERGED_AT) {
+        evText = '은하 합병 뒤';
       } else if (tGyr <= -12.5) {
         evText = '최초의 은하들이 태어나던 시기';
       } else if (state.simYears >= 8500 && state.simYears <= 11500 && state.logScale < 2.2) {
