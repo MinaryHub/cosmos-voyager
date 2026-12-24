@@ -4382,15 +4382,16 @@
         void main() {
           vec3 d = aDir.x * uGU + aDir.y * uGV + aDir.z * uGA;
           float cz = dot(d, uF);
-          if (cz < 0.03) { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vB = 0.0; vCol = vec3(0.0); vHalf = 1.0; vCore = 1.0; vHalo = 0.0; vSpike = 0.0; return; }
-          float sx = uC.x + dot(d, uR) / cz * uFocal;
-          float sy = uC.y - dot(d, uU) / cz * uFocal;
-          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
           float m = aMS.x; float sd = aMS.y;
           float tw = 1.0 + 0.30 * smoothstep(0.30, 0.75, m) * sin(uTime * (1.9 + sd * 4.3) + sd * 61.0) * sin(uTime * (0.7 + sd * 1.7) + sd * 17.0);
           tw *= 1.0 + 0.10 * (1.0 - smoothstep(0.1, 0.4, m)) * sin(uTime * (0.8 + sd * 2.0) + sd * 33.0);
           // Catalogue stars are complete to V = 6.5 near the Sun: only the telescopic background stays statistical there
           vB = 0.095 * exp(m * 3.5) * uAmt * tw * (1.0 - uRealSky * smoothstep(0.17, 0.23, m));
+          // Behind the camera, or too faint to change a pixel
+          if (cz < 0.03 || vB < 0.0014) { gl_Position = vec4(-9.0, -9.0, 0.0, 1.0); gl_PointSize = 1.0; vB = 0.0; vCol = vec3(0.0); vHalf = 1.0; vCore = 1.0; vHalo = 0.0; vSpike = 0.0; return; }
+          float sx = uC.x + dot(d, uR) / cz * uFocal;
+          float sy = uC.y - dot(d, uU) / cz * uFocal;
+          gl_Position = vec4(sx / uView.x * 2.0 - 1.0, 1.0 - sy / uView.y * 2.0, 0.0, 1.0);
           vCore = 0.55 + 1.15 * m * m;
           vHalo = m > 0.55 ? (3.0 + 20.0 * pow((m - 0.55) / 0.45, 1.6)) : 0.0;
           vSpike = smoothstep(0.74, 0.95, m);
@@ -4433,10 +4434,14 @@
           gl_PointSize = vHalf * 2.0 * uPx;
         }
       `;
+      const BLIT_VS = `
+        attribute vec2 aPos; varying vec3 vSky; uniform mat3 uTurn;
+        void main() { vSky = uTurn * vec3(aPos * 0.5 + 0.5, 1.0); gl_Position = vec4(aPos, 0.0, 1.0); }
+      `;
       const BLIT_FS = PREC + NOISE + `
-        varying vec2 vUv; uniform sampler2D uTex; uniform float uTime;
+        varying vec3 vSky; uniform sampler2D uTex; uniform float uTime;
         void main() {
-          vec3 c = texture2D(uTex, vUv).rgb;
+          vec3 c = texture2D(uTex, vSky.xy / vSky.z).rgb;
           c += (hash12(gl_FragCoord.xy + fract(uTime * 7.31) * 113.0) - 0.5) * (2.2 / 255.0);
           gl_FragColor = vec4(c, 1.0);
         }
@@ -5692,7 +5697,7 @@
       const progOrb = makeProgram('Orb', QUAD_VS, ORB_FS, ['aPos']);
       const progRealStar = makeProgram('RealStar', REALSTAR_VS, STAR_FS, ['aPos', 'aCol', 'aVelM']);
       const progMap = makeProgram('Map', QUAD_VS, MAP_FS, ['aPos']);
-      const progBlit = makeProgram('Blit', QUAD_VS, BLIT_FS, ['aPos']);
+      const progBlit = makeProgram('Blit', BLIT_VS, BLIT_FS, ['aPos']);
       // The first view needs the sky and the Sun; the rest is compiled one by one once that is on screen (warmUp)
       [progSky, progBlit, progGal, progStar, progRealStar, progBody[6], progBake].forEach(pr => pr.start());
       const warmQueue = [progRealCat, progVol, progBody[1], progBody[0], progMap, progBodyMap[1], progBodyMap[3], progBodyMap[5], progBodyMap[2], progGalTex, progNebTex, progBody[5], progBody[3], progBH, progOrb, progBody[2], progBody[4]];
@@ -5726,6 +5731,7 @@
       let surveyBand = 'sim';
       let surveyAmt = 0;
       let surveyTarget = 0;
+      let surveyCount = 0; // pictures uploaded so far
 
       api.setSkySurvey = function (band, onStatus) {
         surveyBand = band || 'sim';
@@ -5746,6 +5752,7 @@
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           surveyTarget = 1;
+          surveyCount++;
           if (onStatus) onStatus(spec.label + ' OK');
         };
         if (surveyCache.has(band)) {
@@ -6002,9 +6009,32 @@
         return hostCache;
       }
 
+      // The diffuse sky is infinitely far away, so turning the view only shifts it. It is drawn a little wider than the
+      // screen and turned into place while it is scaled up, until the view leaves it or its light changes
+      const SKY_ROOM = 1.22;
       const skyLowTex = gl.createTexture();
       const skyLowFbo = gl.createFramebuffer();
       let skyLowW = 0, skyLowH = 0;
+      const drawnSky = { basis: null, light: [], changed: -9, w: 0, h: 0, x: 1, y: 1 }; // x, y: tangents of its half angles
+      // Matrix from a place on the screen (0…1) to the same direction in skyLowTex, or null when a corner is not in there
+      function skyTurn(o) {
+        const b = o.basis, s = drawnSky.basis, m = new Float32Array(9), edge = 1 / skyLowH;
+        const column = (i, r, u, f) => {
+          const x = r * b.rx + u * b.ux + f * b.fx, y = r * b.ry + u * b.uy + f * b.fy, z = r * b.rz + u * b.uz + f * b.fz;
+          const depth = x * s.fx + y * s.fy + z * s.fz;
+          m[i] = ((x * s.rx + y * s.ry + z * s.rz) / drawnSky.x + depth) * 0.5 * drawnSky.w / skyLowW;
+          m[i + 1] = ((x * s.ux + y * s.uy + z * s.uz) / drawnSky.y + depth) * 0.5 * drawnSky.h / skyLowH;
+          m[i + 2] = depth;
+        };
+        column(0, o.W / o.focal, 0, 0);
+        column(3, 0, o.H / o.focal, 0);
+        column(6, -o.cx / o.focal, (o.cy - o.H) / o.focal, 1);
+        for (let k = 0; k < 4; k++) {
+          const [x, y, z] = [0, 1, 2].map(i => (k & 1) * m[i] + (k >> 1) * m[i + 3] + m[i + 6]);
+          if (z <= 0 || x < edge * z || y < edge * z || x > (drawnSky.w / skyLowW - edge) * z || y > (drawnSky.h / skyLowH - edge) * z) return null;
+        }
+        return m;
+      }
       function bindSkyTarget(w, h) {
         gl.activeTexture(gl.TEXTURE0);
         if (w !== skyLowW || h !== skyLowH) {
@@ -6019,7 +6049,6 @@
         gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, skyLowFbo);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, skyLowTex, 0);
-        gl.viewport(0, 0, w, h);
       }
 
       function setSkyUniforms(pr) {
@@ -6090,41 +6119,54 @@
         sky.web *= panorama;
         if ((panorama === 1 || !(pano.tex || pano.failed)) && o.warp < 0.01) warmUp(o.time); // also while the picture is on its way
 
-        // The diffuse sky only holds as much detail as its cubemap, so it is shaded at that density and scaled up
-        const cubeDensity = (CUBE / 90) / (o.focal * px / 57.3);
-        const skyScale = Math.min(1, Math.max(0.25, cubeDensity * 1.15));
-        const lowW = Math.max(4, Math.round(wDev * skyScale)), lowH = Math.max(4, Math.round(hDev * skyScale));
-        bindSkyTarget(lowW, lowH);
-        gl.disable(gl.BLEND);
-
         // Smoothly crossfade real multi-wavelength telescope survey (CDS HiPS)
         surveyAmt += (surveyTarget - surveyAmt) * 0.14;
         if (Math.abs(surveyTarget - surveyAmt) < 0.003) surveyAmt = surveyTarget;
 
         // 1) Panoramic diffuse sky (+ optional Real Multi-Wavelength All-Sky Telescope Survey)
-        gl.useProgram(progSky.p);
-        setSkyUniforms(progSky);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, surveyTex);
-        gl.uniform1i(progSky.u('uSurveyTex'), 1);
-        gl.uniform1f(progSky.u('uSurveyAmt'), surveyAmt);
-        const b = o.basis;
-        gl.uniform3f(progSky.u('uF'), b.fx, b.fy, b.fz);
-        gl.uniform3f(progSky.u('uR'), b.rx, b.ry, b.rz);
-        gl.uniform3f(progSky.u('uU'), b.ux, b.uy, b.uz);
-        gl.uniform2f(progSky.u('uC'), o.cx, o.cy);
-        gl.uniform1f(progSky.u('uFocal'), o.focal);
-        gl.uniform1f(progSky.u('uH'), o.H);
-        gl.uniform1f(progSky.u('uPx'), lowW / o.W);
-        gl.uniform1f(progSky.u('uWarp'), o.warp);
-        drawQuad();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        // It only holds as much detail as its cubemap, so it is shaded at that density and scaled up
+        const cubeDensity = (CUBE / 90) / (o.focal * px / 57.3);
+        const skyScale = Math.min(1, Math.max(0.25, cubeDensity * 1.15));
+        const lowW = Math.max(4, Math.round(wDev * skyScale)), lowH = Math.max(4, Math.round(hDev * skyScale));
+        const b = o.basis, unseen = [0, 0, 0], { U, V, A } = sky.band > 0.0005 ? sky.frame : { U: unseen, V: unseen, A: unseen };
+        const light = [...U, ...V, ...A, ...(sky.ellip > 0.0005 ? sky.hostDir : unseen), sky.band, sky.ellip, sky.web, surveyAmt, surveyCount, bakeTile];
+        const fullW = Math.ceil(lowW * SKY_ROOM), fullH = Math.ceil(lowH * SKY_ROOM);
+        const same = drawnSky.basis && o.warp < 0.001 && light.every((v, i) => Math.abs(v - drawnSky.light[i]) < (i < 12 ? 0.3 / (o.focal * px) : 0.002));
+        let turn = same && skyLowW === fullW && skyLowH === fullH ? skyTurn(o) : null;
+        gl.disable(gl.BLEND);
+        if (!turn) {
+          // Room around the view is wasted while the light changes from frame to frame (zoom, warp, time lapse)
+          const room = same || (o.warp < 0.001 && frameNo - drawnSky.changed > 2), low = lowW / o.W;
+          if (!same) drawnSky.changed = frameNo;
+          bindSkyTarget(fullW, fullH);
+          const w = room ? fullW : lowW, h = room ? fullH : lowH;
+          Object.assign(drawnSky, { basis: b, light, w, h, x: w / low / 2 / o.focal, y: h / low / 2 / o.focal });
+          gl.viewport(0, 0, w, h);
+          gl.useProgram(progSky.p);
+          setSkyUniforms(progSky);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, surveyTex);
+          gl.uniform1i(progSky.u('uSurveyTex'), 1);
+          gl.uniform1f(progSky.u('uSurveyAmt'), surveyAmt);
+          gl.uniform3f(progSky.u('uF'), b.fx, b.fy, b.fz);
+          gl.uniform3f(progSky.u('uR'), b.rx, b.ry, b.rz);
+          gl.uniform3f(progSky.u('uU'), b.ux, b.uy, b.uz);
+          gl.uniform2f(progSky.u('uC'), room ? w / low / 2 : o.cx, room ? h / low / 2 : o.cy);
+          gl.uniform1f(progSky.u('uFocal'), o.focal);
+          gl.uniform1f(progSky.u('uH'), room ? h / low : o.H);
+          gl.uniform1f(progSky.u('uPx'), low);
+          gl.uniform1f(progSky.u('uWarp'), o.warp);
+          drawQuad();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          turn = (room && skyTurn(o)) || new Float32Array([w / fullW, 0, 0, 0, h / fullH, 0, 0, 0, 1]);
+        }
         gl.viewport(0, 0, wDev, hDev);
         gl.useProgram(progBlit.p);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, skyLowTex);
         gl.uniform1i(progBlit.u('uTex'), 0);
         gl.uniform1f(progBlit.u('uTime'), o.time);
+        gl.uniformMatrix3fv(progBlit.u('uTurn'), false, turn);
         drawQuad();
 
         // 2) Additive point layers
@@ -6545,16 +6587,26 @@
         return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S, mapped: surfaced };
       };
 
-      // Cached variant: planets & stars turn slowly, so shading refreshes every 2nd frame (4th on low-end devices)
-      // while the sprite position still follows the camera every frame. Small moons refresh one at a time, less often
+      // Cached variant: the sprite follows the camera every frame, but a body is shaded again only once its surface, its
+      // ring or its light has visibly moved, at most every 2nd frame (4th on low-end devices). Small moons take turns
       const BODY_CACHE = new Map();
       let smallFrame = -1;
+      const angleBetween = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])) / (a.length > 3 ? Math.SQRT2 : 1); // orientations or directions
+      function bodyChanged(c, o, want) {
+        if (c.old || Math.abs(c.want - want) > want * 0.06) return true;
+        const age = frameNo - c.frame, reach = want / 2;
+        // A tilting ring shows every step of a fast turn
+        if (o.ring && !LOW_END && angleBetween([1, 4, 7].map(i => o.body[i]), [1, 4, 7].map(i => c.body[i])) * reach > 1) return true;
+        if (age < (LOW_END ? 4 : 2)) return false;
+        if (o.type === 0 || o.type === 4 && !o.small || o.type === 6 || !c.mapped && (o.map || o.surface)) return true; // clouds drift, stars boil, a map is on its way
+        if (c.want !== want && !o.small) return true; // stays sharp after a zoom
+        return Math.max(angleBetween(o.body, c.body), angleBetween(o.light, c.light)) * reach > (LOW_END ? 0.8 : 0.5);
+      }
       api.renderBodyCached = function (key, o, half) {
-        const interval = o.small ? (LOW_END ? 12 : 6) : o.ring && !LOW_END ? 1 : (LOW_END ? 4 : 2);
         const want = Math.round(half * 2 * sky.px);
         let c = BODY_CACHE.get(key);
-        let stale = !c || Boolean(c.old) || frameNo - c.frame >= interval || Math.abs(c.want - want) > want * 0.06;
-        if (stale && c && o.small && smallFrame === frameNo && frameNo - c.frame < interval * 3) stale = false;
+        let stale = !c || bodyChanged(c, o, want);
+        if (stale && c && o.small && smallFrame === frameNo && frameNo - c.frame < 24) stale = false;
         if (stale) {
           const img = api.renderBody(o, half);
           if (!img) return null;
@@ -6574,8 +6626,7 @@
               cx2.globalAlpha = 1;
             } else c.old = null;
           }
-          c.frame = frameNo;
-          c.want = want;
+          Object.assign(c, { frame: frameNo, want, body: o.body, light: o.light });
           if (BODY_CACHE.size > 24) {
             for (const [k, v] of BODY_CACHE) if (frameNo - v.frame > 600) BODY_CACHE.delete(k);
           }
@@ -6701,9 +6752,11 @@
       const a = document.createElement('canvas');
       const b = document.createElement('canvas');
       const c = document.createElement('canvas');
+      const both = document.createElement('canvas');
       const actx = a.getContext('2d');
       const bctx = b.getContext('2d');
       const cctx = c.getContext('2d');
+      const bothCtx = both.getContext('2d');
       const hasFilter = typeof actx.filter === 'string';
       function fit(cv, w, h) { if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }
       return {
@@ -6713,7 +6766,7 @@
           const h4 = Math.max(8, Math.round(mainCanvas.height / 4));
           const w8 = Math.max(4, Math.round(w4 / 2)), h8 = Math.max(4, Math.round(h4 / 2));
           const w16 = Math.max(2, Math.round(w8 / 2)), h16 = Math.max(2, Math.round(h8 / 2));
-          fit(a, w4, h4); fit(b, w8, h8); fit(c, w16, h16);
+          fit(a, w4, h4); fit(b, w8, h8); fit(c, w16, h16); fit(both, w8, h8);
           // Downsample + soft threshold (x^4 via repeated self-multiply keeps faint sky out of the glare)
           actx.globalCompositeOperation = 'copy';
           actx.globalAlpha = 1;
@@ -6731,13 +6784,17 @@
           if (hasFilter) cctx.filter = 'blur(3px)';
           cctx.drawImage(b, 0, 0, w16, h16);
           if (hasFilter) cctx.filter = 'none';
+          // Added up small, so that the whole screen is painted only once
+          bothCtx.globalCompositeOperation = 'copy';
+          bothCtx.globalAlpha = Math.min(1, strength * 0.75);
+          bothCtx.drawImage(b, 0, 0);
+          bothCtx.globalCompositeOperation = 'lighter';
+          bothCtx.globalAlpha = Math.min(1, strength * 0.5);
+          bothCtx.drawImage(c, 0, 0, w8, h8);
           mainCtx.save();
           mainCtx.globalCompositeOperation = 'lighter';
           mainCtx.imageSmoothingEnabled = true;
-          mainCtx.globalAlpha = Math.min(1, strength * 0.75);
-          mainCtx.drawImage(b, 0, 0, W, H);
-          mainCtx.globalAlpha = Math.min(1, strength * 0.5);
-          mainCtx.drawImage(c, 0, 0, W, H);
+          mainCtx.drawImage(both, 0, 0, W, H);
           mainCtx.restore();
         }
       };
@@ -7298,9 +7355,11 @@
       if (state.perfSlowMs < 1500) return;
       state.perfSlowMs = -800; // settle before judging the next step
       state.perfEma = 20;
-      if (CosmicGL.quality > 0) {
+      const page = document.documentElement.classList;
+      if (!page.contains('low-fx')) {
+        page.add('low-fx'); // blurring what lies behind the panels costs a lot and is missed least
+      } else if (CosmicGL.quality > 0) {
         CosmicGL.quality--;
-        if (CosmicGL.quality === 0) document.documentElement.classList.add('low-fx');
       } else if (state.dprStep < DPR_STEPS.length - 1 && state.dpr > 1) {
         state.dprStep++;
         resize();
