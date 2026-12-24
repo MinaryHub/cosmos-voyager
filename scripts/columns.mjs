@@ -58,28 +58,28 @@ export function unpackColumns(cols) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Stars come in two files. "stars-sky" is all the first view needs: place, brightness, colour and motion of every star
-// with a magnitude, brightest first, and the names down to V = 5.2 that the constellation lines refer to.
-// "stars-rest" holds the other names, the full spectral types and the nearby stars without a magnitude.
+// with a magnitude, brightest first, and the constellation figures as chains of places in that list ("0 9 41|9 77").
+// "stars-rest" holds the names, the full spectral types and the nearby stars without a magnitude, in the same order.
 // ---------------------------------------------------------------------------------------------------------------------
-export function packStars({ items, ...meta }) {
+export function packStars({ items, figures, ...meta }) {
   const rows = [...items].sort((a, b) => (a[4] ?? 99) - (b[4] ?? 99));
   const lit = rows.filter((r) => r[4] !== null), dark = rows.filter((r) => r[4] === null);
-  const named = lit.filter((r) => r[4] <= 5.2).length;
+  const place = new Map(rows.map((r, i) => [r, i]));
   const measures = (list) => packColumns(list.map(([, ra, dec, ly, , , pmra, pmdec]) => [ra, dec, ly, pmra, pmdec]));
   return {
     sky: {
       ...meta, fields: ['ra', 'dec', 'distLy', 'pmra', 'pmdec'], cols: measures(lit),
       magV: packColumns(lit.map((r) => [r[4]]))[0],
       cls: lit.map((r) => (r[5] || '').charAt(0).toUpperCase() || '-').join(''),
-      id: rows.slice(0, named).map((r) => r[0]).join('\n')
+      figures: figures.map(([name, chains]) => [name, chains.map((c) => c.map((r) => place.get(r)).join(' ')).join('|')])
     },
-    rest: { id: rows.slice(named).map((r) => r[0]).join('\n'), sp: rows.map((r) => r[5]).join('\n'), cols: measures(dark) }
+    rest: { id: rows.map((r) => r[0]).join('\n'), sp: rows.map((r) => r[5]).join('\n'), cols: measures(dark) }
   };
 }
 
 export function unpackStars(sky, rest) {
-  const { fields, cols, magV, cls, id, ...meta } = sky;
-  const names = [...id.split('\n'), ...rest.id.split('\n')], sp = rest.sp.split('\n');
+  const { fields, cols, magV, cls, figures, ...meta } = sky;
+  const names = rest.id.split('\n'), sp = rest.sp.split('\n');
   const mags = unpackColumns([magV]).map((r) => r[0]);
   const items = [...unpackColumns(cols), ...unpackColumns(rest.cols)]
     .map(([ra, dec, ly, pmra, pmdec], i) => [names[i], ra, dec, ly, mags[i] ?? null, sp[i], pmra, pmdec]);

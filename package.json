@@ -8,6 +8,6 @@
     "dev": "npx serve .",
     "build:css": "node scripts/build-css.mjs",
     "build:catalogs": "node scripts/build-catalogs.mjs",
-    "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons public/data && cp -r icons public/icons && cp -r data public/data"
+    "build": "mkdir -p public && cp index.html public/index.html && rm -rf public/icons public/data && cp -r icons public/icons && cp -r data public/data && node scripts/stamp-data.mjs"
   }
 }

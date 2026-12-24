@@ -10,7 +10,11 @@
   <meta property="og:type" content="website" />
   <meta name="theme-color" content="#010308" />
   <!-- The night sky's stars are asked for before anything else, so they are in place by the first frame -->
-  <script>window.skyFile = fetch('/data/stars-sky.cols.json', { priority: 'high' }).then(r => r.ok ? r.json() : null).catch(() => null);</script>
+  <script>
+    // Address of a data file. scripts/stamp-data.mjs puts the version of data/ here on build, so a browser never mixes old and new files
+    window.dataUrl = (name) => '/data/' + name + '?v=dev';
+    window.skyFile = fetch(dataUrl('stars-sky.cols.json'), { priority: 'high' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  </script>
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon-48.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -101,6 +105,11 @@
     .no-scrollbar::-webkit-scrollbar {
       display: none;
     }
+    #credits summary { padding: 8px 12px; cursor: pointer; }
+    #credits ul { margin: 0; padding: 0 12px 10px; max-height: 34dvh; overflow-y: auto; list-style: none; }
+    #credits li { margin-top: 5px; }
+    #credits b { display: block; font-weight: 500; color: var(--foreground); }
+    #credits a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
     .cosmos-scroll {
       -webkit-overflow-scrolling: touch;
     }
@@ -470,6 +479,23 @@
         <div class="p-3 border-b border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">
           <span class="text-[var(--primary)] font-medium">전 우주 실측 아카이브 연동</span> — NASA 외계행성(6,476+) · OpenNGC(12,096+) · SIMBAD(1,800만+) · NED · JPL 소천체(140만+). 검색창에 <span class="font-mono text-[var(--foreground)]">Kepler-186f</span>, <span class="font-mono text-[var(--foreground)]">NGC 1300</span>, <span class="font-mono text-[var(--foreground)]">TON 618</span>, <span class="font-mono text-[var(--foreground)]">할리 혜성</span>, <span class="font-mono text-[var(--foreground)]">세레스</span> 등을 입력해 즉시 워프하세요.
         </div>
+        <details id="credits" class="shrink-0 border-b border-[var(--border)] text-[11px] text-[var(--muted-foreground)] leading-relaxed">
+          <summary class="hover:text-[var(--foreground)]">데이터와 이미지 출처</summary>
+          <ul class="cosmos-scroll">
+            <li><b>별·펄사·블랙홀·은하</b> CDS SIMBAD, Hipparcos, Gaia</li>
+            <li><b>외계행성</b> NASA Exoplanet Archive</li>
+            <li><b>성운·성단·은하 목록</b> <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener noreferrer">OpenNGC</a>, CC BY-SA 4.0</li>
+            <li><b>별자리 선</b> IAU · Sky &amp; Telescope, <a href="https://github.com/Stellarium/stellarium" target="_blank" rel="noopener noreferrer">Stellarium</a> 입력, CC BY-SA 4.0 (한글 이름 추가)</li>
+            <li><b>별 위치·등급 보충</b> <a href="https://www.astronexus.com/projects/hyg" target="_blank" rel="noopener noreferrer">HYG v4.2</a>, CC BY-SA 4.0</li>
+            <li><b>은하수</b> <a href="https://commons.wikimedia.org/wiki/File:Milky_Way_360_equirectangular_rendering_with_foreground_stars_removed.png" target="_blank" rel="noopener noreferrer">Kevinmloch</a>, ESA/Gaia/DPAC 자료, CC BY-SA 4.0 (축소)</li>
+            <li><b>수성·화성·목성·토성·해왕성</b> <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener noreferrer">Solar System Scope</a>, CC BY 4.0 (축소·밝기 조정)</li>
+            <li><b>지구·달</b> NASA Visible Earth, NASA LRO</li>
+            <li><b>이오·유로파·가니메데·칼리스토</b> NASA/JPL, USGS (축소·색 조정)</li>
+            <li><b>트리톤</b> NASA/JPL-Caltech, Lunar &amp; Planetary Institute</li>
+            <li><b>명왕성·카론</b> NASA/JHUAPL/SwRI, New Horizons, LPI, USGS</li>
+            <li><a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></li>
+          </ul>
+        </details>
         <div id="history-list" class="flex-1 overflow-y-auto cosmos-scroll divide-y divide-[var(--border)]/60"></div>
       </div>
     </aside>
@@ -2036,59 +2062,9 @@
       }
     }
 
-    // Real 3D Constellation Lines (Hipparcos/Gaia RA/Dec/Dist in ly — visibly warp in 3D as you travel to Sirius/Vega!)
-    // Figures are chains of Bayer names resolved against the star catalogue, so every line ends on a real star.
-    const CONSTELLATION_FIGURES = [
-      ['오리온자리', 'Ori', 'alf gam del eps zet alf|gam lam alf|del bet|zet kap bet|gam pi.03 pi.04 pi.05|pi.03 pi.02'],
-      ['북두칠성 (큰곰자리)', 'UMa', 'eta zet01 eps del alf bet gam del'],
-      ['작은곰자리', 'UMi', 'alf del eps zet bet gam eta zet'],
-      ['카시오페이아자리', 'Cas', 'bet alf gam del eps'],
-      ['남십자자리', 'Cru', 'alf gam|bet del'],
-      ['전갈자리', 'Sco', 'bet01 del alf tau eps mu.01 zet02 eta tet iot01 kap lam|del pi.'],
-      ['백조자리', 'Cyg', 'alf gam eta bet01|zet eps gam del iot kap'],
-      ['거문고자리', 'Lyr', 'alf zet01 bet gam del02 zet01'],
-      ['독수리자리', 'Aql', 'bet alf gam|alf del lam|del zet|del eta tet'],
-      ['사자자리', 'Leo', 'alf eta gam zet mu. eps|gam del bet tet alf|del tet'],
-      ['큰개자리', 'CMa', 'bet alf omi02 del eta|del eps'],
-      ['작은개자리', 'CMi', 'alf bet'],
-      ['황소자리', 'Tau', 'zet alf tet02 gam del eps bet|gam lam omi'],
-      ['쌍둥이자리', 'Gem', 'alf tau eps mu. eta|bet ups del zet gam|tau ups'],
-      ['마차부자리', 'Aur', 'alf bet tet iot eta alf'],
-      ['페르세우스자리', 'Per', 'eta gam alf del eps ksi zet omi|alf kap bet rho'],
-      ['안드로메다자리', 'And', 'alf del bet gam01|bet mu. nu.'],
-      ['페가수스자리', 'Peg', 'alf bet eta|alf gam|alf 42 tet eps'],
-      ['처녀자리', 'Vir', 'bet eta gam del eps|gam tet alf|del zet'],
-      ['목동자리', 'Boo', 'alf eps del bet gam rho alf eta|alf zet'],
-      ['북쪽왕관자리', 'CrB', 'tet bet alf gam del eps iot'],
-      ['궁수자리', 'Sgr', 'gam02 eps zet phi del gam02|phi lam del eps|phi sig tau zet|lam mu.'],
-      ['염소자리', 'Cap', 'alf02 bet01 psi ome zet gam del tet alf02'],
-      ['물병자리', 'Aqr', 'eps bet alf gam zet eta|alf tet lam|lam tau del'],
-      ['양자리', 'Ari', '41 alf bet gam02'],
-      ['천칭자리', 'Lib', 'sig alf02 bet gam|alf02 gam'],
-      ['센타우루스자리', 'Cen', 'alf bet eps zet mu. nu. tet|zet gam del|eps gam|nu. eta kap'],
-      ['용골자리', 'Car', 'alf bet ome tet ups iot eps'],
-      ['카시오페이아 옆 케페우스자리', 'Cep', 'alf bet gam iot zet alf|iot bet']
-    ].map(([kr, con, spec]) => ({ kr: kr.replace('카시오페이아 옆 ', ''), con, chains: spec.split('|').map(c => c.split(' ')) }));
+    // The 88 IAU constellation figures on their real stars in 3D, so they visibly warp as you travel to Sirius or Vega:
+    // { kr, stars: [{ p, vel }], chains: [[0, 1, 2], …] }, set when the night sky arrives (RealUniverseDB.buildNightSky)
     let CONSTELLATIONS_3D = [];
-    function buildConstellationFigures(starPos) {
-      CONSTELLATIONS_3D = CONSTELLATION_FIGURES.map(f => {
-        const stars = [], index = new Map(), edges = [];
-        const vertex = (name) => {
-          if (index.has(name)) return index.get(name);
-          const s = starPos.get(`${name} ${f.con}`) || starPos.get(`${name}. ${f.con}`) || starPos.get(`${name}01 ${f.con}`) || starPos.get(`${name}02 ${f.con}`);
-          index.set(name, s ? stars.push(s) - 1 : -1);
-          return index.get(name);
-        };
-        f.chains.forEach(ch => ch.reduce((prev, name) => {
-          const i = vertex(name);
-          if (i < 0) return prev; // skip a missing star, keep the chain connected
-          if (prev >= 0) edges.push([prev, i]);
-          return i;
-        }, -1));
-        f.missing = [...index].filter(([, i]) => i < 0).map(([n]) => n);
-        return { kr: f.kr, stars, edges, missing: f.missing };
-      }).filter(c => c.edges.length > 0);
-    }
 
     // Deterministic Solar System Main Asteroid Belt & Kuiper Belt particles
     const SOL_ASTEROID_BELT = (() => {
@@ -2974,6 +2950,30 @@
       '해왕성': [299.33, 42.95, 249.978, 541.1397757], '명왕성': [132.993, -6.163, 302.695, 56.3625225]
     };
     const poleVector = (raDeg, decDeg) => radecToXYZ(raDeg / 15, decDeg, 1);
+    // Maps made from spacecraft images (data/textures); Venus and Uranus show an almost featureless cloud deck instead
+    const PLANET_MAPS = { '수성': 'mercury', '지구': 'earth', '화성': 'mars', '목성': 'jupiter', '토성': 'saturn', '해왕성': 'neptune', '명왕성': 'pluto' };
+    // Large moons: name, map, orbit and radius in planet radii, pole RA° and Dec°, prime meridian W0 + W1·days, colour (IAU WGCCRE, JPL SSD).
+    // Each keeps one face to its planet, so the prime meridian gives both the orientation and the place on the orbit
+    const moonRow = (name, map, a, r, ra, dec, w0, w1, color) => ({ name, map, a, r, ra, dec, w0, w1, color });
+    const MOONS = {
+      '목성': [
+        moonRow('이오', 'io', 5.90, 0.0255, 268.05, 64.50, 200.39, 203.4889538, '#e3cf86'),
+        moonRow('유로파', 'europa', 9.39, 0.0218, 268.08, 64.51, 36.022, 101.3747235, '#d9cfbe'),
+        moonRow('가니메데', 'ganymede', 14.97, 0.0368, 268.20, 64.57, 44.064, 50.3176081, '#b0a593'),
+        moonRow('칼리스토', 'callisto', 26.33, 0.0337, 268.72, 64.83, 259.51, 21.5710715, '#7d7365')
+      ],
+      '토성': [
+        moonRow('미마스', '', 3.09, 0.0033, 40.66, 83.52, 333.46, 381.9945550, '#cfcfcc'),
+        moonRow('엔셀라두스', '', 3.96, 0.0042, 40.66, 83.52, 6.32, 262.7318996, '#f4f7fb'),
+        moonRow('테티스', '', 4.89, 0.0088, 40.66, 83.52, 8.95, 190.6979085, '#e6e6e2'),
+        moonRow('디오네', '', 6.27, 0.0093, 40.66, 83.52, 357.6, 131.5349316, '#d8d8d4'),
+        moonRow('레아', '', 8.75, 0.0127, 40.38, 83.55, 235.16, 79.6900478, '#d2cec6'),
+        moonRow('타이탄', '', 20.27, 0.0427, 39.4827, 83.4279, 186.5855, 22.5769768, '#dca04a'),
+        moonRow('이아페투스', '', 59.10, 0.0122, 318.16, 75.03, 355.2, 4.5379572, '#a89a86')
+      ],
+      '해왕성': [moonRow('트리톤', 'triton', 14.33, 0.0546, 299.36, 41.17, 296.53, -61.2572637, '#d3cbc2')],
+      '명왕성': [moonRow('카론', 'charon', 16.49, 0.51, 132.993, -6.163, 122.695, 56.3625225, '#9d9791')]
+    };
     // Body-fixed axes in world space: N = pole, X = prime meridian, Y = 90° east
     function bodyAxes(N, node, wRad) {
       const c = Math.cos(wRad), s = Math.sin(wRad);
@@ -2982,6 +2982,7 @@
       const Y = { x: m.x * c - node.x * s, y: m.y * c - node.y * s, z: m.z * c - node.z * s };
       return { X, N, Y };
     }
+    const moonAxes = (m, simYears) => bodyAxes(poleVector(m.ra, m.dec), poleVector(m.ra + 90, 0), ((m.w0 + (m.w1 * j2000Days(simYears)) % 360) % 360) * DEG);
     // Spin shown on screen: the true angle whenever the eye can follow it, otherwise a capped rate in the right direction
     const SPIN_STATE = new Map();
     function shownSpin(key, trueDeg, degPerYear) {
@@ -4102,7 +4103,7 @@
     }
 
     // =========================================================================
-    // 7D. GPU DEEP-SKY ENGINE (WebGL) — procedural Milky Way panorama, magnitude-true 3D starfield,
+    // 7D. GPU DEEP-SKY ENGINE (WebGL) — Gaia's Milky Way panorama, magnitude-true 3D starfield,
     //     Hubble-deep-field galaxies, ray-traced Schwarzschild black holes & photographic galaxy/nebula textures.
     //     Rendered into an off-DOM WebGL canvas and composited into the 2D scene (falls back to 2D if unavailable).
     // =========================================================================
@@ -4153,8 +4154,18 @@
         }
       `;
 
-      // Galactic-frame panorama (x → galactic centre, z → galactic north pole)
-      const SKY_MODEL = `
+      // The Milky Way from inside, in the galactic frame (x → galactic centre, z → galactic north pole): drawn from the
+      // stars that Gaia measured. The model below only stands in where that picture cannot be loaded
+      const GAIA_SKY = `
+        uniform sampler2D uPano;
+        vec3 galacticSky(vec3 g) {
+          // Galactic longitude grows to the left from the map's centre
+          vec2 uv = vec2(0.5 - atan(g.y, g.x) / 6.2831853, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / 3.14159265);
+          vec3 col = pow(texture2D(uPano, uv).rgb, vec3(2.2));
+          return mix(vec3(dot(col, vec3(0.30, 0.59, 0.11))), col, 0.62) * 0.40; // printed for contrast: back to a dark-adapted eye
+        }
+      `;
+      const MODEL_SKY = `
         uniform vec3 uLMC; uniform vec3 uSMC; uniform vec3 uM31;
         float blob(vec3 g, vec3 c, float s) { float d = max(0.0, 1.0 - dot(g, c)); return exp(-d / (s * s * 0.5)); }
         vec3 galacticSky(vec3 g) {
@@ -4208,6 +4219,8 @@
           col += vec3(1.0, 0.88, 0.70) * blob(g, uM31, 0.010) * 0.30;
           return col;
         }
+      `;
+      const WEB_MODEL = `
         // Large-scale structure: filaments, knots & voids of the cosmic web (sampled in the world frame)
         float cosmicWeb(vec3 d) {
           vec3 p = d * 2.3 + 40.0;
@@ -4243,7 +4256,7 @@
         void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
       `;
 
-      const BAKE_FS = PREC + NOISE + SKY_MODEL + `
+      const bakeFS = (galaxy) => PREC + NOISE + galaxy + WEB_MODEL + `
         uniform float uFace; uniform float uSize;
         vec3 faceDir(vec2 st) {
           if (uFace < 0.5) return vec3(1.0, -st.y, -st.x);
@@ -4916,9 +4929,27 @@
 
       // Ray-cast celestial body: a true lit 3D sphere (sampled with seamless 3D noise) — Earth-like worlds,
       // banded gas giants, ice giants, cratered rock, Venus, Mars and stellar photospheres
-      const bodyFS = (type) => PREC + NOISE + `
+      const bodyFS = (type, mapped) => (mapped && DERIV ? '#extension GL_OES_standard_derivatives : enable\n' : '') + PREC + NOISE + `
         #define uType ${type}.0
         varying vec2 vUv;
+        ${mapped ? `#define MAPPED
+        // A spacecraft map (equirectangular: column 0 = 180° W, row 0 = 90° N) in place of the procedural surface
+        uniform sampler2D uMap;
+        vec2 mapAt(vec3 p) {
+          float u = atan(-p.z, p.x) / 6.2831853 + 0.5, a = fract(u);
+          ${DERIV ? 'float b = fract(u + 0.5) - 0.5; if (fwidth(b) < fwidth(a)) a = b; // no mip seam at the date line' : ''}
+          return vec2(a, 0.5 - asin(clamp(p.y, -1.0, 1.0)) / 3.14159265);
+        }
+        vec3 surface(vec3 p) { return pow(texture2D(uMap, mapAt(p)).rgb, vec3(1.3)); }
+        // Slopes read from brightness, as for the Moon: enough to bring out crater rims near the terminator
+        vec3 relief(vec3 p, float k) {
+          vec2 uv = mapAt(p), d = vec2(1.0 / 1024.0, 1.0 / 512.0);
+          float cl = max(0.08, sqrt(max(0.0, 1.0 - p.y * p.y)));
+          vec3 east = normalize(vec3(p.z, 0.0, -p.x) + vec3(1e-5, 0.0, 0.0)), north = cross(p, east);
+          float hx = texture2D(uMap, uv + vec2(d.x, 0.0)).g - texture2D(uMap, uv - vec2(d.x, 0.0)).g;
+          float hy = texture2D(uMap, uv - vec2(0.0, d.y)).g - texture2D(uMap, uv + vec2(0.0, d.y)).g;
+          return normalize(p - (east * hx / cl + north * hy) * k);
+        }` : ''}
         uniform vec3 uL; uniform mat3 uBody; uniform float uSeed;
         uniform float uTime; uniform float uMargin; uniform float uPx;
         uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
@@ -5089,6 +5120,9 @@
               col += vec3(0.20, 1.0, 0.58) * aur * night * 0.72 * uNight;
             } else if (uType < 1.5) {
               // ---- Banded gas giant (zonal jets, turbulence, storm) ----
+              #ifdef MAPPED
+              vec3 c = pow(surface(p), vec3(1.15)) * vec3(0.86, 0.80, 0.70); // cloud tops as the eye sees them: cream, not white
+              #else
               vec3 pw = p + 0.05 * (vec3(fbm4(p * 5.0 + uSeed), fbm4(p * 5.0 + uSeed + 9.0), fbm4(p * 5.0 + uSeed + 4.0)) - 0.5);
               float shear = fbm(vec3(pw.x * 2.2, pw.y * 26.0, pw.z * 2.2) + uSeed);
               float bands = 0.5 + 0.5 * sin(pw.y * 21.0 + shear * 3.2 + sin(pw.y * 7.0) * 1.4);
@@ -5103,9 +5137,13 @@
                 float spot = exp(-sd * 26.0);
                 c = mix(c, vec3(0.76, 0.31, 0.18) * (0.8 + 0.45 * swirl), spot * 0.88);
               }
+              #endif
               col = c * (0.015 + 1.18 * pow(diff, 0.88)) * (0.62 + 0.38 * pow(mu, 0.5));
             } else if (uType < 2.5) {
               // ---- Ice giant (methane haze, faint bands, optional dark spot) ----
+              #ifdef MAPPED
+              vec3 c = surface(p);
+              #else
               float b = fbm(vec3(p.x * 2.0, p.y * 14.0, p.z * 2.0) + uSeed);
               vec3 c = mix(uC1, uC2, smoothstep(0.35, 0.75, b) * 0.45);
               c = mix(c, uC3, smoothstep(0.70, 0.86, fbm(vec3(p.x * 6.0, p.y * 30.0, p.z * 6.0) + 7.0)) * 0.5);
@@ -5114,9 +5152,14 @@
                 vec2 d = vec2((lon + 0.6) * 1.2, (p.y + 0.30) * 3.4);
                 c *= 1.0 - 0.55 * exp(-dot(d, d) * 30.0);
               }
+              #endif
               col = c * (0.012 + 1.15 * pow(diff, 0.9)) * (0.70 + 0.30 * mu);
             } else if (uType < 3.5) {
               // ---- Cratered rocky body (Mercury, Moon, Pluto, barren exoplanets) ----
+              #ifdef MAPPED
+              vec3 c = pow(surface(p), vec3(1.2)) * 0.86;
+              float diffB = clamp(dot(relief(p, 1.6), Lp), 0.0, 1.0) * ringSh;
+              #else
               vec3 sp = p * uCells + uSeed;
               vec2 w1 = worley(sp);
               vec2 w2 = worley(sp * 2.7 + 5.0);
@@ -5136,6 +5179,7 @@
               float diffB = clamp(dot(pBump, Lp), 0.0, 1.0) * ringSh;
               vec3 c = mix(uC1, uC2, mare) * crater * small + uC3 * rim * 0.38;
               c *= 0.85 + 0.3 * fbm(p * 18.0 + uSeed);
+              #endif
               col = c * (0.006 + 1.28 * pow(diffB, 0.78));
             } else if (uType < 4.5) {
               // ---- Venus: unbroken sulfuric-acid cloud deck with sheared V-shaped streaks ----
@@ -5145,6 +5189,11 @@
               col = c * (0.02 + 1.12 * pow(diff, 0.7)) * (0.72 + 0.28 * mu);
             } else if (uType < 5.5) {
               // ---- Mars: iron-oxide plains, dark albedo features, polar caps, canyon/crater bump ----
+              #ifdef MAPPED
+              vec3 c = surface(p);
+              c = mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, 0.72) * 1.18; // the map is printed redder than the eye sees Mars
+              float diffB = clamp(dot(relief(p, 1.0), Lp), 0.0, 1.0) * ringSh;
+              #else
               vec3 sp = p + uSeed;
               float dark = smoothstep(0.48, 0.68, fbm(sp * 2.6));
               vec3 c = mix(uC1, uC2, dark);
@@ -5163,6 +5212,7 @@
               float diffB = clamp(dot(pBump, Lp), 0.0, 1.0) * ringSh;
               float cap = smoothstep(0.88, 0.93, alat + 0.03 * (fbm(sp * 8.0) - 0.5));
               c = mix(c, vec3(0.94, 0.92, 0.90), cap);
+              #endif
               col = c * (0.008 + 1.24 * pow(diffB, 0.80));
             } else {
               // ---- Stellar photosphere: granulation, supergranulation, sunspots, limb darkening ----
@@ -5590,7 +5640,37 @@
         return pr;
       }
 
-      const progBake = makeProgram('Bake', QUAD_VS, BAKE_FS, ['aPos']);
+      // Decoded off the main thread where the browser can, so an arriving picture does not drop frames
+      function loadPicture(file, priority = 'auto') {
+        const url = dataUrl(`textures/${file}`);
+        if (typeof createImageBitmap === 'function') {
+          return fetch(url, { priority }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(b => createImageBitmap(b));
+        }
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('image'));
+          img.src = url;
+        });
+      }
+      // Equirectangular pictures wrap around in longitude, which WebGL1 allows only for power-of-two sides
+      function pictureTexture(img, mips) {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.activeTexture(gl.TEXTURE0);
+        return tex;
+      }
+
+      const progBake = makeProgram('Bake', QUAD_VS, bakeFS(GAIA_SKY), ['aPos']);
+      const progBakeModel = makeProgram('BakeModel', QUAD_VS, bakeFS(MODEL_SKY), ['aPos']);
       const progSky = makeProgram('Sky', QUAD_VS, SKY_FS, ['aPos']);
       const progStar = makeProgram('Star', STAR_VS, STAR_FS, ['aDir', 'aCol', 'aMS']);
       const progGal = makeProgram('Gal', GAL_VS, GAL_FS, ['aDir', 'aCol', 'aShape']);
@@ -5600,6 +5680,8 @@
       // Earth-like, gas giant, ice giant, cratered, Venus, Mars, star: one shader each, since a program holding all seven
       // took six times as long to appear as the one that was needed
       const progBody = [0, 1, 2, 3, 4, 5, 6].map(type => makeProgram('Body' + type, QUAD_VS, bodyFS(type), ['aPos']));
+      const progBodyMap = [];
+      [1, 2, 3, 5].forEach(type => { progBodyMap[type] = makeProgram('BodyMap' + type, QUAD_VS, bodyFS(type, true), ['aPos']); });
       const progVol = makeProgram('Vol', VOL_VS, STAR_FS, ['aIdx']);
       const progRealCat = makeProgram('RealCat', REALCAT_VS, REALCAT_FS, ['aPos', 'aCol', 'aMeta']);
       const progOrb = makeProgram('Orb', QUAD_VS, ORB_FS, ['aPos']);
@@ -5608,7 +5690,7 @@
       const progBlit = makeProgram('Blit', QUAD_VS, BLIT_FS, ['aPos']);
       // The first view needs the sky and the Sun; the rest is compiled one by one once that is on screen (warmUp)
       [progSky, progBlit, progGal, progStar, progRealStar, progBody[6], progBake].forEach(pr => pr.start());
-      const warmQueue = [progRealCat, progVol, progBody[1], progBody[0], progMap, progGalTex, progNebTex, progBody[5], progBody[3], progBH, progOrb, progBody[2], progBody[4]];
+      const warmQueue = [progRealCat, progVol, progBody[1], progBody[0], progMap, progBodyMap[1], progBodyMap[3], progBodyMap[5], progBodyMap[2], progGalTex, progNebTex, progBody[5], progBody[3], progBH, progOrb, progBody[2], progBody[4]];
       let warming = null, warmAt = 0;
       function warmUp(t) {
         if (t < warmAt || (warming && !compiled(warming))) return;
@@ -5761,6 +5843,13 @@
       // Bake the panoramic Milky Way cubemap (galactic frame)
       // ---------------------------------------------------------------------
       const CUBE = Math.min(MAX_CUBE, SOFTWARE_GL ? 256 : (LOW_END ? 512 : 1024));
+      const pano = { tex: null, failed: location.protocol === 'file:' };
+      if (!pano.failed) {
+        loadPicture(`milky-way-${CUBE > 512 && MAX_TEX >= 4096 ? 4096 : 2048}.webp`, 'low').then(img => {
+          pano.tex = pictureTexture(img, false);
+          if (img.close) img.close();
+        }).catch(() => { pano.failed = true; });
+      }
       const skyTex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, skyTex);
       for (let f = 0; f < 6; f++) {
@@ -5775,9 +5864,17 @@
       const BAKE_SPLIT = CUBE > 512 ? 2 : 1, BAKE_TILES = 6 * BAKE_SPLIT * BAKE_SPLIT;
       let bakeTile = 0;
       function bakeSky() {
-        if (bakeTile >= BAKE_TILES || !ready(progBake)) return;
-        const u = (n) => progBake.u(n);
-        gl.useProgram(progBake.p);
+        if (bakeTile >= BAKE_TILES || !(pano.tex || pano.failed)) return;
+        const prog = pano.tex ? progBake : progBakeModel;
+        if (!ready(prog)) return;
+        const u = (n) => prog.u(n);
+        gl.useProgram(prog.p);
+        if (pano.tex) {
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D, pano.tex);
+          gl.uniform1i(u('uPano'), 2);
+          gl.activeTexture(gl.TEXTURE0);
+        }
         if (bakeTile === 0) {
           const lmc = CATALOG_MAP.get('lmc'), smc = CATALOG_MAP.get('smc'), m31 = CATALOG_MAP.get('m31');
           gl.uniform3fv(u('uLMC'), lmc ? toGalactic(lmc) : [0, 0, -1]);
@@ -5796,7 +5893,7 @@
         drawQuad();
         gl.disable(gl.SCISSOR_TEST);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        bakeTile++;
+        if (++bakeTile === BAKE_TILES && pano.tex) gl.deleteTexture(pano.tex);
       }
 
       // ---------------------------------------------------------------------
@@ -5980,13 +6077,13 @@
         sky.realSky = api.hasRealSky() && progRealStar.ok !== false ? (1 - smooth(60, 600, camFromSun)) * sky.epochAmt : 0;
         sky.web = (1 - presence) * smooth(6.2, 8.8, o.logScale) * warpDim;
 
-        if ([progSky, progBlit, progBake, progGal, progStar].some(pr => pr.ok === false)) { api.ok = false; return null; } // unusable driver: the 2D sky takes over
+        if ([progSky, progBlit, progBake, progBakeModel, progGal, progStar].some(pr => pr.ok === false)) { api.ok = false; return null; } // unusable driver: the 2D sky takes over
         if (!ready(progSky) || !ready(progBlit)) return null;
         bakeSky();
         const panorama = bakeTile < BAKE_TILES ? 0 : fadeIn('panorama', 1.6);
         sky.band *= panorama;
         sky.web *= panorama;
-        if (panorama === 1 && o.warp < 0.01) warmUp(o.time);
+        if ((panorama === 1 || !(pano.tex || pano.failed)) && o.warp < 0.01) warmUp(o.time); // also while the picture is on its way
 
         // The diffuse sky only holds as much detail as its cubemap, so it is shaded at that density and scaled up
         const cubeDensity = (CUBE / 90) / (o.focal * px / 57.3);
@@ -6338,36 +6435,47 @@
         return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
       };
 
-      // Real surface maps, fetched only when Earth or the Moon is first seen up close
-      const MAPS = { earth: ['earth-day', 'earth-aux', 'earth-clouds'], moon: ['moon'] };
+      // Real surface maps, fetched only when a world is first approached
+      const MAPS = { earth: ['earth-day.jpg', 'earth-aux.jpg', 'earth-clouds.jpg'], moon: ['moon.jpg'] };
       const mapState = new Map();
-      function loadMap(file) {
-        const m = { tex: gl.createTexture(), ready: false };
-        const img = new Image();
-        img.onload = () => {
-          gl.activeTexture(gl.TEXTURE2);
-          gl.bindTexture(gl.TEXTURE_2D, m.tex);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      function surfaceMap(file) {
+        let m = mapState.get(file);
+        if (m) return m;
+        m = { tex: null, ready: false };
+        mapState.set(file, m);
+        loadPicture(file).then(img => {
           let src = img;
           if (LOW_END && img.width > 1024) {
             src = document.createElement('canvas');
             src.width = 1024; src.height = 512;
             src.getContext('2d').drawImage(img, 0, 0, 1024, 512);
           }
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          if (DERIV) gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, DERIV ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+          m.tex = pictureTexture(src, Boolean(DERIV));
+          if (img.close) img.close();
           m.ready = true;
-        };
-        img.src = `/data/textures/${file}.jpg`; // on failure the procedural surface simply stays
+        }).catch(() => { setTimeout(() => mapState.delete(file), 20000); }); // the procedural surface stays; ask again later
         return m;
+      }
+      const filesOf = (name) => MAPS[name] || [name + '.webp'];
+      // Called on departure for a planet, so that its maps are normally here before the disc is large enough to show them
+      api.fetchMaps = (names) => {
+        if (location.protocol !== 'file:') names.forEach(n => filesOf(n).forEach(surfaceMap));
+      };
+      // Other worlds: the map takes the place of the procedural surface in the same shading
+      function bindSurface(name, pr) {
+        if (!pr || location.protocol === 'file:') return false;
+        const m = surfaceMap(name + '.webp');
+        if (!ready(pr) || !m.ready) return false;
+        gl.useProgram(pr.p);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, m.tex);
+        gl.uniform1i(pr.u('uMap'), 2);
+        gl.activeTexture(gl.TEXTURE0);
+        return true;
       }
       function bindMaps(kind) {
         if (!ready(progMap) || location.protocol === 'file:') return false;
-        const list = MAPS[kind].map(f => { if (!mapState.has(f)) mapState.set(f, loadMap(f)); return mapState.get(f); });
+        const list = MAPS[kind].map(surfaceMap);
         if (!list.every(m => m.ready)) return false;
         gl.useProgram(progMap.p);
         ['uDay', 'uAux', 'uCloud'].forEach((n, i) => {
@@ -6382,7 +6490,9 @@
       // Render a lit sphere into the GL canvas; returns the sub-rectangle to composite (half = sprite half-size in CSS px)
       api.renderBody = function (o, half) {
         if (!sky.basis) return null;
-        const mapped = Boolean(o.map) && bindMaps(o.map), prog = progBody[o.type];
+        const mapped = Boolean(o.map) && bindMaps(o.map);
+        const surfaced = !mapped && Boolean(o.surface) && bindSurface(o.surface, progBodyMap[o.type]);
+        const prog = surfaced ? progBodyMap[o.type] : progBody[o.type];
         if (!mapped && !ready(prog)) return null;
         const maxRes = SOFTWARE_GL ? 256 : (o.ring ? (LOW_END ? 512 : 960) : (api.quality >= 2 ? (LOW_END ? 512 : 768) : 384));
         const S = Math.max(32, Math.min(maxRes, Math.round(half * 2 * sky.px), glCanvas.width, glCanvas.height));
@@ -6406,7 +6516,7 @@
           gl.uniform1f(u('uCloudShift'), o.cloudShift || 0);
           gl.uniform1f(u('uAurora'), o.map === 'earth' ? 1 : 0);
           drawQuad();
-          return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+          return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S, mapped };
         }
         gl.useProgram(prog.p);
         const u = (n) => prog.u(n);
@@ -6427,25 +6537,38 @@
         gl.uniform1f(u('uRing'), o.ring ? 1 : 0);
         gl.uniform3fv(u('uRingN'), o.ringN || [0, 0.85, 0.52]);
         drawQuad();
-        return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S };
+        return { canvas: glCanvas, sx: 0, sy: glCanvas.height - S, sw: S, sh: S, mapped: surfaced };
       };
 
       // Cached variant: planets & stars turn slowly, so shading refreshes every 2nd frame (4th on low-end devices)
-      // while the sprite position still follows the camera every frame
+      // while the sprite position still follows the camera every frame. Small moons refresh one at a time, less often
       const BODY_CACHE = new Map();
+      let smallFrame = -1;
       api.renderBodyCached = function (key, o, half) {
-        const interval = o.ring && !LOW_END ? 1 : (LOW_END ? 4 : 2);
+        const interval = o.small ? (LOW_END ? 12 : 6) : o.ring && !LOW_END ? 1 : (LOW_END ? 4 : 2);
         const want = Math.round(half * 2 * sky.px);
         let c = BODY_CACHE.get(key);
-        const stale = !c || frameNo - c.frame >= interval || Math.abs(c.want - want) > want * 0.06;
+        let stale = !c || Boolean(c.old) || frameNo - c.frame >= interval || Math.abs(c.want - want) > want * 0.06;
+        if (stale && c && o.small && smallFrame === frameNo && frameNo - c.frame < interval * 3) stale = false;
         if (stale) {
           const img = api.renderBody(o, half);
           if (!img) return null;
-          if (!c) { c = { canvas: document.createElement('canvas') }; BODY_CACHE.set(key, c); }
+          if (o.small) smallFrame = frameNo;
+          if (!c) { c = { canvas: document.createElement('canvas'), mapped: img.mapped }; BODY_CACHE.set(key, c); }
+          if (img.mapped && !c.mapped) { c.old = c.canvas; c.fadeAt = sky.time; c.canvas = document.createElement('canvas'); }
+          c.mapped = img.mapped;
           if (c.canvas.width !== img.sw || c.canvas.height !== img.sh) { c.canvas.width = img.sw; c.canvas.height = img.sh; }
           const cx2 = c.canvas.getContext('2d');
           cx2.clearRect(0, 0, img.sw, img.sh);
           cx2.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, 0, 0, img.sw, img.sh);
+          if (c.old) { // the map has just arrived: the procedural surface dissolves into it
+            const left = 1 - (sky.time - c.fadeAt) / 0.6;
+            if (left > 0) {
+              cx2.globalAlpha = left;
+              cx2.drawImage(c.old, 0, 0, img.sw, img.sh);
+              cx2.globalAlpha = 1;
+            } else c.old = null;
+          }
           c.frame = frameNo;
           c.want = want;
           if (BODY_CACHE.size > 24) {
@@ -6941,6 +7064,9 @@
       state.freeOffset = { x: 0, y: 0, z: 0 };
       state.targetLogScale = -5.25;
       state.arrivalSweep = 0.85;
+      if (star.id === 'sol' && CosmicGL.ok && state.gpuFx) {
+        CosmicGL.fetchMaps([PLANET_MAPS[pl.name], pl.moon ? 'moon' : null, ...(MOONS[pl.name] || []).map(m => m.map)].filter(Boolean));
+      }
       // Dramatic terminator arrival framing relative to host star (lit hemisphere + sunset rim + night lights / open 3D rings)
       const plPos = getPlanetWorldPos(star, pl, idx, state.simYears);
       const dynStar = getDynamicPos(star, state.simYears);
@@ -7343,7 +7469,7 @@
       const camDist = viewRadius * 2.25;
 
       // 1B) Deep space background + True 3D Milky Way Celestial Panorama
-      //     GPU path: per-pixel procedural galactic panorama (dust rifts, HII regions, Magellanic Clouds),
+      //     GPU path: all-sky panorama of the Milky Way from Gaia's star measurements,
       //     30k magnitude-true PSF stars & 2k Hubble-deep-field galaxies, oriented to whichever galaxy surrounds you.
       const gpuSky = CosmicGL.ok && state.gpuFx;
       const glc = gpuSky ? CosmicGL.renderSky({
@@ -7575,7 +7701,11 @@
           ctx.fillStyle = m.tint;
           ctx.globalAlpha = alpha;
           const sz = Math.max(0.8, (m.size * 1.1) / depth);
-          ctx.fillRect(sx, sy, sz, sz);
+          if (sz > 1.8) { // near enough to tell a square from a grain
+            ctx.beginPath();
+            ctx.arc(sx, sy, sz / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else ctx.fillRect(sx, sy, sz, sz);
         }
       }
       ctx.restore();
@@ -8157,8 +8287,8 @@
 
     function drawConstellations3D(lookX, lookY, lookZ, basis, camDist, focal, cx, cy) {
       const inSystem = Math.max(0, Math.min(1, (-1.2 - state.logScale) / 1.0)); // quieter behind the planets
-      const fadeOut = Math.max(0, Math.min(1, (3.8 - state.logScale) / 1.0));
-      // Seen from outside the Solar System the figures fall apart into spikes: keep them as a faint hint
+      // Seen from outside the Solar System the figures fall apart into spikes: a faint hint at first, then nothing
+      const fadeOut = Math.max(0, Math.min(1, (2.3 - state.logScale) / 0.8));
       const outside = 1 - 0.68 * Math.max(0, Math.min(1, state.logScale / 1.5));
       const fadeEpoch = Math.max(0, 1 - Math.abs(state.simYears) / 3e6); // by then the figures have dissolved
       const alpha = 0.26 * (1 - 0.45 * inSystem) * (state.focusedPlanet ? 0.6 : 1) * fadeOut * fadeEpoch * outside;
@@ -8171,6 +8301,7 @@
       ctx.font = '10px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const lines = new Path2D(), corners = new Path2D(), labels = [];
       for (let i = 0; i < CONSTELLATIONS_3D.length; i++) {
         const c = CONSTELLATIONS_3D[i];
         const pts = new Array(c.stars.length);
@@ -8184,30 +8315,42 @@
           }
         }
         if (count === 0) continue;
-        ctx.strokeStyle = `rgba(145, 208, 255, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        for (let e = 0; e < c.edges.length; e++) {
-          const [ia, ib] = c.edges[e];
-          const pa = pts[ia], pb = pts[ib];
-          if (!pa || !pb) continue;
-          ctx.moveTo(pa.x, pa.y);
-          ctx.lineTo(pb.x, pb.y);
+        for (const chain of c.chains) {
+          let on = false;
+          for (const k of chain) {
+            const p = pts[k];
+            if (p && on) lines.lineTo(p.x, p.y);
+            else if (p) lines.moveTo(p.x, p.y);
+            on = Boolean(p);
+          }
         }
-        ctx.stroke();
-
-        // Subtle vertex rings at real 3D star positions
-        ctx.strokeStyle = `rgba(195, 232, 255, ${(alpha * 1.15).toFixed(3)})`;
-        for (let s = 0; s < pts.length; s++) {
-          const p = pts[s];
+        for (const p of pts) { // subtle rings around the real stars at the corners
           if (!p || p.x < -20 || p.x > state.width + 20 || p.y < -20 || p.y > state.height + 20) continue;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
-          ctx.stroke();
+          corners.moveTo(p.x + 2.2, p.y);
+          corners.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
         }
-
-        if (state.showLabels && !state.cinemaMode && count >= Math.max(2, Math.floor(c.stars.length * 0.5))) {
-          ctx.fillStyle = `rgba(165, 214, 250, ${(alpha * 1.75).toFixed(3)})`;
-          ctx.fillText(c.kr, sumX / count, sumY / count - 10);
+        if (count >= Math.max(2, Math.floor(c.stars.length * 0.5))) labels.push([c.kr, sumX / count, sumY / count - 10]);
+      }
+      ctx.strokeStyle = `rgba(145, 208, 255, ${alpha.toFixed(3)})`;
+      ctx.stroke(lines);
+      ctx.strokeStyle = `rgba(195, 232, 255, ${(alpha * 1.15).toFixed(3)})`;
+      ctx.stroke(corners);
+      if (state.showLabels && !state.cinemaMode) {
+        ctx.fillStyle = `rgba(172, 216, 250, ${(alpha * 2.5).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(2, 5, 12, ${(alpha * 3).toFixed(3)})`; // a dark edge, or names drown in the Milky Way
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        // Names of stars and planets go first (where the last frame had them); figure names take the free places around them
+        const taken = state.labelHits.map(h => [h.x1, h.y1, h.x2, h.y2]);
+        if (state.logScale < -2.2) for (const h of state.planetHits) taken.push([h.x - h.r, h.y - 8, h.x + h.r + 32, h.y + 14]);
+        for (const [name, x, middle] of labels) {
+          const w = name.length * 5 + 2;
+          if (x < -w || x > state.width + w || middle < -30 || middle > state.height + 30) continue;
+          const y = [middle, middle + 22, middle - 22].find(y => !taken.some(([x1, y1, x2, y2]) => x + w > x1 && x - w < x2 && y + 6 > y1 && y - 6 < y2));
+          if (y === undefined) continue;
+          taken.push([x - w, y - 6, x + w, y + 6]);
+          ctx.strokeText(name, x, y);
+          ctx.fillText(name, x, y);
         }
       }
       ctx.restore();
@@ -9522,13 +9665,30 @@
       }
     }
 
-    const MOON_STYLE = { type: 3, c1: [0.64, 0.64, 0.66], c2: [0.36, 0.36, 0.38], c3: [0.92, 0.92, 0.94], cells: 4.5, seed: 3.3, tilt: 0.1 };
+    // look: surface for the GPU sphere, used from gpuFrom px radius up; shades: lit, middle and dark side of the small 2D disc
+    const MOON_MARGIN = 0.94;
+    const MOON_LOOK = {
+      style: { type: 3, c1: [0.64, 0.64, 0.66], c2: [0.36, 0.36, 0.38], c3: [0.92, 0.92, 0.94], cells: 4.5, seed: 3.3, tilt: 0.1, map: 'moon', margin: MOON_MARGIN },
+      gpuFrom: 5, shades: ['#eef2f8', '#a8b0be', '#262b36']
+    };
+    function moonLook(moon) {
+      if (moon.look) return moon.look;
+      const c = hexToRgb(moon.color), of = (k) => c.map(v => Math.min(1, v / 255 * k));
+      const css = (k) => `rgb(${c.map(v => Math.min(255, Math.round(v * k))).join(', ')})`;
+      const style = moon.name === '타이탄'
+        ? { type: 4, c1: of(1), c2: of(0.86), atmo: 0.8, atmoCol: [0.80, 0.62, 0.42] } // what the eye sees is orange haze, not the ground
+        : { type: 3, c1: of(0.9), c2: of(0.62), c3: of(1.15), cells: 4.5, surface: moon.map };
+      moon.look = { style: Object.assign(style, { seed: hashString(moon.name) % 9, margin: MOON_MARGIN, small: true }), gpuFrom: 2.5, shades: [css(1.08), css(0.74), css(0.16)] };
+      return moon.look;
+    }
 
     function drawMoonSprite(m) {
+      const look = m.look;
+      if (m.alpha < 1) ctx.globalAlpha = m.alpha;
       let drawn = false;
-      if (m.r >= 5 && CosmicGL.ok && state.gpuFx) {
-        const half = m.r / 0.94;
-        const img = CosmicGL.renderBodyCached('moon', Object.assign({}, MOON_STYLE, { light: m.light, body: bodyMatrix(solarBodyAxes('달', state.simYears), m.basis), map: 'moon', margin: 0.94 }), half);
+      if (m.r >= look.gpuFrom && CosmicGL.ok && state.gpuFx) {
+        const half = m.r / MOON_MARGIN;
+        const img = CosmicGL.renderBodyCached('moon:' + m.name, Object.assign({}, look.style, { light: m.light, body: bodyMatrix(m.axes, m.basis) }), half);
         if (img) {
           ctx.drawImage(img.canvas, img.sx, img.sy, img.sw, img.sh, m.x - half, m.y - half, half * 2, half * 2);
           drawn = true;
@@ -9536,9 +9696,9 @@
       }
       if (!drawn) {
         const g = ctx.createRadialGradient(m.x + m.lx * m.r * 0.4, m.y + m.ly * m.r * 0.4, m.r * 0.1, m.x, m.y, m.r);
-        g.addColorStop(0, '#eef2f8');
-        g.addColorStop(0.65, '#a8b0be');
-        g.addColorStop(1, '#262b36');
+        g.addColorStop(0, look.shades[0]);
+        g.addColorStop(0.65, look.shades[1]);
+        g.addColorStop(1, look.shades[2]);
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
@@ -9547,8 +9707,79 @@
       if (m.label) {
         ctx.font = '10px system-ui, sans-serif';
         ctx.fillStyle = 'rgba(215, 228, 245, 0.75)';
-        ctx.fillText(m.name, m.x + m.r + 4, m.y + 3);
+        ctx.fillText(m.name, m.x + m.label.dx, m.y + m.label.dy);
       }
+      if (m.alpha < 1) ctx.globalAlpha = 1;
+    }
+
+    // Names stand beside their moon, on the side away from the planet when there is room; a name that would cover
+    // another name, a moon or the planet is left out. A moon keeps its last side while that is free, so names do not jump
+    const moonLabelSide = new Map();
+    function placeMoonLabels(moons, px, py, pr, ringN) {
+      const overRing = (x, y) => { // does this screen point fall on the ring plane inside the rings?
+        const qx = (x - px) / pr, qy = (py - y) / pr;
+        return Math.hypot(qx, qy, (qx * ringN[0] + qy * ringN[1]) / ringN[2]) < 2.5;
+      };
+      ctx.font = '10px system-ui, sans-serif';
+      const taken = moons.map(m => [m.x - m.r - 1, m.y - m.r - 1, m.x + m.r + 1, m.y + m.r + 1]);
+      for (const m of moons.slice().sort((a, b) => b.r - a.r)) {
+        const w = ctx.measureText(m.name).width;
+        const sides = [[m.r + 4, 3], [-m.r - 4 - w, 3], [-w / 2, m.r + 13], [-w / 2, -m.r - 5]];
+        const order = m.x >= px ? [0, 2, 3, 1] : [1, 2, 3, 0], last = moonLabelSide.get(m.name);
+        if (last !== undefined) order.unshift(last);
+        const side = order.find(k => {
+          const x0 = m.x + sides[k][0], y0 = m.y + sides[k][1] - 9, x1 = x0 + w, y1 = y0 + 12;
+          if (x0 < 4 || x1 > state.width - 4) return false;
+          if (Math.hypot(px - Math.max(x0, Math.min(x1, px)), py - Math.max(y0, Math.min(y1, py))) < pr + 2) return false;
+          if (ringN && [x0, (x0 + x1) / 2, x1].some(x => overRing(x, y0) || overRing(x, y1))) return false;
+          return !taken.some(b => x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]);
+        });
+        if (side === undefined) { moonLabelSide.delete(m.name); continue; }
+        moonLabelSide.set(m.name, side);
+        const [dx, dy] = sides[side];
+        m.label = { dx, dy };
+        taken.push([m.x + dx - 2, m.y + dy - 9, m.x + dx + w + 2, m.y + dy + 3]);
+      }
+    }
+
+    // The large moons of a planet in orbit view: true directions and relative sizes, distances squeezed logarithmically
+    // so that the outermost stays in the frame. Returns them far to near, after drawing their orbits
+    function planetMoons(set, ring, pp, pr, view, light) {
+      const { at, basis, lx, ly, close } = view;
+      const room = (state.width / 2 - 34) / pr; // the half width of the screen, in planet radii
+      const first = Math.max(ring ? 2.55 : Math.min(1.75, 1 + (room - 1) * 0.45), 1.2 + set[0].r);
+      const span = Math.log(set[set.length - 1].a / set[0].a) || 1;
+      const last = Math.min(first + span * (ring ? 0.62 : 0.95), Math.max(room, first + (ring ? 0.9 : 0.45)));
+      const list = [];
+      ctx.strokeStyle = `rgba(180, 205, 235, ${(0.13 * close).toFixed(3)})`;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      for (const m of set) {
+        const ax = moonAxes(m, state.simYears);
+        const sep = pr * (first + Math.log(m.a / set[0].a) / span * (last - first)) / pp.scale;
+        for (let k = 0, on = false; k <= 72; k++) {
+          const c = Math.cos(k / 36 * Math.PI) * sep, s = Math.sin(k / 36 * Math.PI) * sep;
+          const q = at(ax.X.x * c + ax.Y.x * s, ax.X.y * c + ax.Y.y * s, ax.X.z * c + ax.Y.z * s);
+          if (!q) { on = false; continue; }
+          if (on) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+          on = true;
+        }
+        // Above a lap every second or so the place on the orbit means nothing to the eye: only the orbit is left
+        const degPerSec = state.timePlaying && !state.warp.active ? Math.abs(m.w1) * 365.25 * state.timeRate : 0;
+        const alpha = close * Math.max(0, Math.min(1, 1.5 - degPerSec / 480));
+        const mp = alpha > 0.02 ? at(-ax.X.x * sep, -ax.X.y * sep, -ax.X.z * sep) : null;
+        if (mp) list.push({ x: mp.x, y: mp.y, z: mp.z, r: Math.max(1.3, pr * m.r * (mp.scale / pp.scale)), behind: mp.z > pp.z, light, basis, lx, ly, name: m.name, look: moonLook(m), axes: ax, alpha, label: null });
+      }
+      ctx.stroke();
+      if (state.showLabels) {
+        const N = poleVector(set[0].ra, set[0].dec); // the inner moons circle in the plane of the rings
+        placeMoonLabels(list, pp.x, pp.y, pr, ring ? [
+          N.x * basis.rx + N.y * basis.ry + N.z * basis.rz,
+          N.x * basis.ux + N.y * basis.uy + N.z * basis.uz,
+          -(N.x * basis.fx + N.y * basis.fy + N.z * basis.fz) || 1e-6
+        ] : null);
+      }
+      return list.sort((a, b) => b.z - a.z);
     }
 
     function drawStarSystem(star, lookX, lookY, lookZ, basis, camDist, focal, cx, cy, viewRadius) {
@@ -9714,11 +9945,11 @@
           if (s2 > 0.08) { lx = sx / s2; ly = sy / s2; }
         }
 
-        let pr;
+        let pr, tClose = 0;
         if (isFocusedPlanet) {
           // Dramatic orbital close-up sphere sizing proportional to viewport & zoom!
           const minDim = Math.min(state.width, state.height);
-          const tClose = Math.max(0, Math.min(1, (-4.1 - state.logScale) / 1.45));
+          tClose = Math.max(0, Math.min(1, (-4.1 - state.logScale) / 1.45));
           const maxPlanetR = Math.min(230, minDim * (pl.ring ? 0.17 : 0.26));
           pr = pl.size * 2.2 + Math.pow(tClose, 0.85) * (maxPlanetR - pl.size * 2.2);
         } else {
@@ -9786,13 +10017,18 @@
 
         // The Moon in its true direction from Earth, at true relative size close up (separation compressed to stay in frame)
         let moonDraw = null;
+        const moons = isFocusedPlanet && star.id === 'sol' && MOONS[pl.name] && tClose > 0.05 ? planetMoons(MOONS[pl.name], Boolean(pl.ring), pp, pr, {
+          at: (x, y, z) => projectRel(rx + px0 + x, ry + py + y, rz + pz + z, basis, camDist, focal, cx, cy),
+          basis, lx, ly, close: Math.min(1, (tClose - 0.05) / 0.4)
+        }, bodyLight) : [];
+        for (const m of moons) if (m.behind) drawMoonSprite(m);
         if (pl.moon) {
           const mg = moonGeocentric(state.simYears);
           const sep = isFocusedPlanet ? (pr * 2.7) / pp.scale : pl.moon.r * unitLy;
           const mp = projectRel(rx + px0 + mg.x * sep, ry + py + mg.y * sep, rz + pz + mg.z * sep, basis, camDist, focal, cx, cy);
           if (mp) {
             const mr = isFocusedPlanet ? pr * 0.2727 * (mp.scale / pp.scale) : pl.moon.size * Math.max(1, pr / pl.size * 0.8);
-            moonDraw = { x: mp.x, y: mp.y, r: mr, behind: mp.z > pp.z, light: bodyLight, basis, lx, ly, name: pl.moon.name, label: isFocusedPlanet && state.showLabels };
+            moonDraw = { x: mp.x, y: mp.y, r: mr, behind: mp.z > pp.z, light: bodyLight, basis, lx, ly, name: pl.moon.name, look: MOON_LOOK, axes: solarBodyAxes('달', state.simYears), alpha: 1, label: isFocusedPlanet && state.showLabels ? { dx: mr + 4, dy: 3 } : null };
             if (isFocusedPlanet) {
               // One sidereal month of the real, inclined path
               ctx.strokeStyle = 'rgba(180, 205, 235, 0.13)';
@@ -9888,6 +10124,7 @@
           const margin = pl.ring ? 0.37 : 0.86;
           const bodyAx = (star.id === 'sol' && solarBodyAxes(pl.name, state.simYears)) || genericBodyAxes(star.id + ':' + i, bs.tilt || 0, (bs.spinRate || 0.08) * 30);
           const map = star.id === 'sol' && pl.name === '지구' ? 'earth' : null;
+          const surface = star.id === 'sol' && !map ? PLANET_MAPS[pl.name] : null;
           const half = pr / margin;
           let ringN = null;
           if (pl.ring) {
@@ -9901,7 +10138,7 @@
           }
           const img = CosmicGL.renderBodyCached(
             'pl:' + star.id + ':' + i,
-            Object.assign({}, bs, { light: bodyLight, body: bodyMatrix(bodyAx, basis), map, cloudShift: (state.time * 0.00035) % 1, margin, ring: Boolean(pl.ring), ringN }),
+            Object.assign({}, bs, { light: bodyLight, body: bodyMatrix(bodyAx, basis), map, surface, cloudShift: (state.time * 0.00035) % 1, margin, ring: Boolean(pl.ring), ringN }),
             half
           );
           if (img) {
@@ -10050,6 +10287,7 @@
         }
 
         if (moonDraw && !moonDraw.behind) drawMoonSprite(moonDraw);
+        for (const m of moons) if (!m.behind) drawMoonSprite(m);
 
         // Record large planet disc for background sky-landmark occlusion
         if (pr >= 14 && state.fgDiscs) {
@@ -10774,7 +11012,7 @@
         if (this.loaded || this.loading) return;
         if (typeof location !== 'undefined' && location.protocol === 'file:') return;
         this.loading = true;
-        const get = (name, priority) => fetch(`/data/${name}.cols.json`, { priority }).then(r => r.ok ? r.json() : null).catch(() => null);
+        const get = (name, priority) => fetch(dataUrl(`${name}.cols.json`), { priority }).then(r => r.ok ? r.json() : null).catch(() => null);
         // Hand the thread back whenever the last steps have used up their share of a frame, so the picture keeps moving.
         // Where frames are slow anyway the share is larger, or the archives would take forever
         let since = performance.now(), share = 10;
@@ -10847,13 +11085,15 @@
       // Every star with a measured magnitude, as the GPU draws it: place, colour, motion (ly per Myr), absolute magnitude
       buildNightSky(file) {
         const [ra, dec, ly, pmRA, pmDec] = file.cols.map(c => unpackColumn(c)), mag = unpackColumn(file.magV);
-        const names = file.id.split('\n'), named = new Map(), seen = new Map(), tint = new Map();
+        const figures = file.figures.map(([kr, chains]) => ({ kr, chains: chains.split('|').map(c => c.split(' ').map(Number)) }));
+        const corners = new Map(figures.flatMap(f => f.chains.flat()).map(i => [i, null])); // stars that a figure connects
+        const seen = new Map(), tint = new Map();
         const n = mag.length, arr = new Float32Array(n * 10), xyz = new Float32Array(n * 3);
         let lit = 0;
         for (let i = 0; i < n; i++) {
           const { p, vel } = this.placeStar(ra[i], dec[i], ly[i] || 150, mag[i], pmRA[i], pmDec[i]);
           xyz[i * 3] = p.x; xyz[i * 3 + 1] = p.y; xyz[i * 3 + 2] = p.z;
-          if (i < names.length) named.set(names[i], { p, vel });
+          if (corners.has(i)) corners.set(i, { p, vel });
           // Components of a double already counted in the brighter entry's magnitude
           const cell = `${Math.round(ra[i] * Math.cos(dec[i] * DEG) * 60)}:${Math.round(dec[i] * 60)}`;
           if (seen.has(cell) && seen.get(cell) <= mag[i]) continue;
@@ -10867,14 +11107,18 @@
           arr[o + 9] = mag[i] - 5 * Math.log10(Math.hypot(p.x, p.y, p.z) / 32.6156);
         }
         if (CosmicGL.ok && CosmicGL.uploadStarSky) CosmicGL.uploadStarSky(arr.subarray(0, lit * 10), lit);
-        buildConstellationFigures(named);
+        CONSTELLATIONS_3D = figures.map(({ kr, chains }) => {
+          const at = new Map([...new Set(chains.flat())].map((i, k) => [i, k]));
+          return { kr, stars: [...at.keys()].map(i => corners.get(i)), chains: chains.map(c => c.map(i => at.get(i))) };
+        });
         this.skyMags = mag;
-        this.nightSky = { ra, dec, ly, pmRA, pmDec, mag, names, xyz };
+        this.nightSky = { ra, dec, ly, pmRA, pmDec, mag, xyz };
       },
 
       // Catalogue rows [id, ra, dec, distLy, magV, sp, pmra, pmdec] from the night-sky columns and the rest file
       joinStars(rest) {
-        const s = this.nightSky, more = unpackRows(rest.cols), names = s.names.concat(rest.id.split('\n')), sp = rest.sp.split('\n');
+        const s = this.nightSky, more = unpackRows(rest.cols), names = rest.id.split('\n'), sp = rest.sp.split('\n');
+        if (names.length !== s.mag.length + more.length) return []; // files of two different builds: better no names than wrong ones
         return s.mag.map((m, i) => [names[i], s.ra[i], s.dec[i], s.ly[i], m, sp[i], s.pmRA[i], s.pmDec[i]])
           .concat(more.map(([ra, dec, ly, pmRA, pmDec], k) => { const i = s.mag.length + k; return [names[i], ra, dec, ly, null, sp[i], pmRA, pmDec]; }));
       },
